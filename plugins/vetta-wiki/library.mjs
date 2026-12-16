@@ -28,6 +28,33 @@ import {
 } from './store.mjs'
 
 const now = () => new Date().toISOString()
+async function readFailures(root) {
+  try {
+    const data = await json(root, 'failures.json', EMPTY_FAILURES)
+    if (
+      data?.version !== 1 ||
+      !data.entries ||
+      typeof data.entries !== 'object' ||
+      Array.isArray(data.entries)
+    )
+      return EMPTY_FAILURES
+    for (const [path, entry] of Object.entries(data.entries)) {
+      if (
+        entry?.source_path !== path ||
+        typeof entry.source_hash !== 'string' ||
+        !Number.isSafeInteger(entry.attempts) ||
+        entry.attempts < 1 ||
+        typeof entry.quarantined !== 'boolean'
+      ) {
+        delete data.entries[path]
+      }
+    }
+    return data
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e
+    return EMPTY_FAILURES
+  }
+}
 async function snapshot(root, attempted = [], retry = false) {
   const { pages, damaged } = await scanWiki(root)
   const raws = await scanRaws(root)
@@ -35,7 +62,7 @@ async function snapshot(root, attempted = [], retry = false) {
   const live = pages.filter((p) => p.frontmatter.orphaned_at === null)
   const presentByPath = new Map(live.map(({ frontmatter: f }) => [f.source_path, f.source_hash]))
   const failures = reconcileFailures({
-    failures: retry ? EMPTY_FAILURES : await json(root, 'failures.json', EMPTY_FAILURES),
+    failures: retry ? EMPTY_FAILURES : await readFailures(root),
     attempted,
     presentByPath,
     currentRaws,

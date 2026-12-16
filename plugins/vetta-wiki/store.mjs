@@ -140,13 +140,15 @@ export async function verifyRaw(root, item) {
 }
 export async function writePage(root, req, expectedRevision) {
   const parts = segments(req.source_path)
-  segments(req.path)
+  const targetParts = segments(req.path)
   if (
     !req.path.endsWith('.md') ||
+    targetParts.some(ignored) ||
     parts.length < 2 ||
     parts[0] !== req.source ||
     parts.some(ignored) ||
     !Array.isArray(req.tags) ||
+    !req.tags.every((t) => typeof t === 'string') ||
     req.tags.length > 5 ||
     typeof req.body !== 'string'
   )

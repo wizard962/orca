@@ -8,16 +8,21 @@ import {
   realpath,
   rename,
   rm,
+  stat,
   symlink,
   unlink,
   writeFile
 } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
+import { once } from 'node:events'
+import { connect } from 'node:net'
+import { createInterface } from 'node:readline'
+import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { Library } from './library.mjs'
 import { hash, scanWiki, atomic, writePage } from './store.mjs'
-import { call, respond } from './mcp.mjs'
-import { register } from './worker.mjs'
+import { call, listen, respond } from './mcp.mjs'
+import activate, { deactivate, register } from './worker.mjs'
 
 async function fixture(t, id = 'docs') {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'vetta-')))
@@ -242,4 +247,162 @@ test('an editor change while the agent is reading survives the stale batch', asy
   await lib.round()
   assert.equal(await readFile(target, 'utf8'), edited)
   assert.equal(lib.status.failed, 1)
+})
+
+test('writer refuses invisible output directories and non-string tags before creating files', async (t) => {
+  const { root, raw } = await fixture(t)
+  await raw('a', 'raw')
+  const req = page('manual/a', 'raw')
+  for (const path of ['lost.tmp/a.md', 'notes/draft~/a.md', 'a.part/page.md']) {
+    await assert.rejects(writePage(root, { ...req, path }), /Invalid page/)
+  }
+  await assert.rejects(writePage(root, { ...req, tags: ['ok', 42] }), /Invalid page/)
+  assert.deepEqual(await readdir(join(root, 'wiki')), [])
+})
+
+const endpointFile = (home) => join(home, '.vetta-wiki', 'endpoint.json')
+const readEndpoint = async (home) => JSON.parse(await readFile(endpointFile(home), 'utf8'))
+
+test(
+  'private endpoint elects one writer and real stdio bridge discovers it outside plugin cwd',
+  { timeout: 10000 },
+  async (t) => {
+    const { root, libraries } = await fixture(t)
+    const dir = join(root, '.vetta-wiki')
+    const manifest = JSON.parse(
+      await readFile(new URL('./orca-plugin.json', import.meta.url), 'utf8')
+    )
+    const { args } = manifest.contributes.mcpServers[0]
+    const child = spawn(process.execPath, args, {
+      cwd: root,
+      env: { ...process.env, HOME: root, USERPROFILE: root },
+      windowsHide: true
+    })
+    child.stderr.resume()
+    const exit = once(child, 'exit')
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+    child.stdin.write('{"jsonrpc":"2.0","id":1,"method":"ping"}\n')
+    const close = await listen(libraries, root)
+    try {
+      const endpoint = await readEndpoint(root)
+      assert.equal(endpoint.pid, process.pid)
+      assert.ok(endpoint.port > 0 && endpoint.port <= 65535)
+      assert.match(endpoint.key, /^[0-9a-f]{64}$/)
+      if (process.platform !== 'win32') {
+        assert.equal((await stat(dir)).mode & 0o777, 0o700)
+        assert.equal((await stat(endpointFile(root))).mode & 0o777, 0o600)
+      }
+      await assert.rejects(listen(libraries, root), /already running/)
+      assert.deepEqual(await readEndpoint(root), endpoint)
+      assert.deepEqual(JSON.parse((await lines.next()).value), {
+        jsonrpc: '2.0',
+        id: 1,
+        result: {}
+      })
+      child.stdin.end()
+      assert.equal((await exit)[0], 0)
+    } finally {
+      child.kill()
+      await close()
+    }
+    assert.deepEqual(await readdir(dir), [])
+  }
+)
+
+test(
+  'MCP bounds authentication by bytes, accepts CRLF and serializes pipelined requests',
+  { timeout: 10000 },
+  async (t) => {
+    const { root, libraries } = await fixture(t)
+    const close = await listen(libraries, root)
+    try {
+      const { port, key } = await readEndpoint(root)
+      const open = () => connect(port, '127.0.0.1')
+      for (const invalid of ['密'.repeat(43), 'x'.repeat(64) + '\n', 'short\n']) {
+        const socket = open()
+        const closed = once(socket, 'close')
+        socket.resume()
+        socket.write(invalid)
+        await closed
+      }
+      const socket = open()
+      const lines = createInterface({ input: socket })[Symbol.asyncIterator]()
+      const request = {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'kb_filter_by_tags', arguments: { libraryId: 'docs' } }
+      }
+      socket.write(key.slice(0, 8))
+      socket.write(
+        key.slice(8) +
+          '\r\n' +
+          JSON.stringify(request) +
+          '\n{"jsonrpc":"2.0","id":2,"method":"ping"}\n'
+      )
+      assert.equal(JSON.parse((await lines.next()).value).id, 1)
+      assert.equal(JSON.parse((await lines.next()).value).id, 2)
+      socket.destroy()
+    } finally {
+      await close()
+    }
+  }
+)
+
+test('startup requests wait for registration and open the deepest canonical local workspace', async (t) => {
+  const { root, raw, lib, tool } = await fixture(t)
+  const { root: home } = await fixture(t, 'home')
+  await raw('a', 'data')
+  await lib.round()
+  const [{ id }] = await tool('kb_filter_by_tags')
+  const alias = join(home, 'alias')
+  await symlink(root, alias, 'junction')
+  const variable = process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
+  const previous = process.env[variable]
+  process.env[variable] = home
+  try {
+    assert.equal(homedir(), home)
+    const handlers = new Map()
+    activate({
+      settings: { get: async () => JSON.stringify([{ id: 'docs', root }]) },
+      storage: new Map(),
+      panels: { handle: (name, fn) => handlers.set(name, fn), post() {} },
+      host: {
+        async call(name, params) {
+          if (name === 'workspace.list')
+            return {
+              workspaces: [
+                { id: 'remote', hostId: 'ssh:elsewhere', path: join(root, 'wiki') },
+                { id: 'parent', hostId: null, path: join(root, '..') },
+                { id: 'folder', hostId: 'local', path: alias }
+              ]
+            }
+          return params
+        }
+      }
+    })
+    const [opened, scan] = await Promise.all([
+      handlers.get('wiki.open')({ libraryId: 'docs', id }),
+      handlers.get('wiki.scan')({ libraryId: 'docs' })
+    ])
+    assert.deepEqual(opened, { workspaceId: 'folder', path: 'wiki/manual/a.md' })
+    assert.equal(scan.started, true)
+  } finally {
+    if (previous === undefined) delete process.env[variable]
+    else process.env[variable] = previous
+    await deactivate()
+  }
+})
+
+test('a corrupt failure cache does not block reconciliation or hide filesystem errors', async (t) => {
+  const { root, lib, raw } = await fixture(t)
+  const file = join(root, 'failures.json')
+  await raw('a', 'raw')
+  await writeFile(file, '{"version":')
+  await lib.round()
+  assert.equal(lib.status.indexed, 1)
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { version: 1, entries: {} })
+  await unlink(file)
+  await mkdir(file)
+  await assert.rejects(lib.round(), /Unsafe file/)
 })

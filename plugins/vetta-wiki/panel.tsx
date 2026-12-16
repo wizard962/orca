@@ -41,7 +41,7 @@ async function run(action = 'view', params = {}) {
     set(failure, '')
     set(view, data)
   } catch (e) {
-    set(failure, String(e))
+    if (version === sequence) set(failure, String(e))
   }
 }
 export function setup(ctx: PanelContext) {

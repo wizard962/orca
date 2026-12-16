@@ -13,7 +13,13 @@ async function cli(args, signal) {
     if (e.stdout && !signal.aborted) return e
     throw Error('Orca CLI unavailable or interrupted')
   })
-  const { result, error } = JSON.parse(stdout)
+  let response
+  try {
+    response = JSON.parse(stdout)
+  } catch {
+    throw Error('Orca CLI returned invalid JSON')
+  }
+  const { result, error } = response ?? {}
   if (!result) throw Error(error?.code || 'Invalid Orca result')
   return result
 }
@@ -36,12 +42,16 @@ export class AgentRunner {
     return sent.receipt.requestId
   }
   async wait(requestId, expires, signal) {
-    while (Date.now() < expires) {
-      const result = await cli(['wait', requestId, '--timeout', '45'], signal)
+    for (;;) {
+      const remaining = Math.ceil((expires - Date.now()) / 1000)
+      if (remaining <= 0) throw Error('Processing authorization expired')
+      const result = await cli(
+        ['wait', requestId, '--timeout', String(Math.min(45, remaining))],
+        signal
+      )
       if (result.status === 'timed_out') continue
       if (result.status === 'done' && result.outcome === 'success') return
       throw Error('Agent: ' + (result.outcome ?? result.status))
     }
-    throw Error('Processing authorization expired')
   }
 }

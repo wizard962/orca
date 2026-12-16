@@ -95,30 +95,37 @@ export default function activate(orca) {
       auto: !!lib.config.agent,
       tags: tags.slice(0, 499),
       total: pages.length,
-      pages: pages
-        .slice(offset, offset + 25)
-        .map(({ id, title, summary, tags }) => ({
-          id,
-          title: title.slice(0, 200),
-          summary: summary.slice(0, 400),
-          tags: tags.slice(0, 5).map((t) => t.slice(0, 80))
-        }))
+      pages: pages.slice(offset, offset + 25).map(({ id, title, summary, tags }) => ({
+        id,
+        title: title.slice(0, 200),
+        summary: summary.slice(0, 400),
+        tags: tags.slice(0, 5).map((t) => t.slice(0, 80))
+      }))
     }
   })
-  orca.panels.handle('wiki.scan', ({ libraryId, retry }) => {
+  orca.panels.handle('wiki.scan', async ({ libraryId, retry }) => {
+    await ready
     const lib = libraries.get(libraryId)
     if (!lib) throw Error('未知知识库')
     lib.trigger(retry === true)
     return { started: true }
   })
   orca.panels.handle('wiki.open', async ({ libraryId, id }) => {
+    await ready
     const page = await call(libraries, 'kb_read_page', { libraryId, id })
     const file = await filePath(libraries.get(libraryId).root, 'wiki/' + page.path)
     const { workspaces } = await orca.host.call('workspace.list', {})
-    const workspace = workspaces
-      .filter(
-        (w) => (!w.hostId || w.hostId === 'local') && isAbsolute(w.path) && inside(w.path, file)
-      )
+    const local = workspaces.filter(
+      (w) => (!w.hostId || w.hostId === 'local') && isAbsolute(w.path)
+    )
+    const canonical = await Promise.all(
+      local.map(async (w) => ({
+        id: w.id,
+        path: await realpath(w.path).catch(() => w.path)
+      }))
+    )
+    const workspace = canonical
+      .filter((w) => inside(w.path, file))
       .sort((a, b) => b.path.length - a.path.length)[0]
     if (!workspace) throw Error('请先将知识库目录添加为 Orca 本地工作区')
     return orca.host.call('editor.open', {

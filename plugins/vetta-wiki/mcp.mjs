@@ -1,9 +1,8 @@
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { acquireEndpoint } from './endpoint.mjs'
 import { once } from 'node:events'
-import { randomBytes } from 'node:crypto'
-import { writeFile, rename, unlink } from 'node:fs/promises'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { scanWiki } from './store.mjs'
 import { filterByTags } from './core/tag-filter.mjs'
 import { rebuildTagsIndex } from './core/derived-indexes.mjs'
@@ -129,54 +128,75 @@ export async function respond(libraries, line) {
   return { jsonrpc: '2.0', id: req.id, result }
 }
 
-// Exclusive bind keeps all stdio clients and the scheduler on one writer.
-export async function listen(libraries) {
-  const key = randomBytes(32).toString('hex')
-  const keyFile = join(homedir(), '.vetta-wiki-key')
-  const clients = new Set()
-  const server = createServer((socket) => {
-    clients.add(socket)
-    socket.on('close', () => clients.delete(socket))
-    socket.on('error', () => socket.destroy())
-    socket.setTimeout(5000, () => socket.destroy())
-    socket.setEncoding('utf8')
-    let buffer = '',
-      authenticated = false
-    socket.on('data', (chunk) => {
-      buffer += chunk
-      if (buffer.length > 4 * 1024 * 1024) return socket.destroy()
-      while (buffer.includes('\n')) {
-        const end = buffer.indexOf('\n'),
-          line = buffer.slice(0, end)
-        buffer = buffer.slice(end + 1)
-        if (!authenticated) {
-          if (line !== key) return socket.destroy()
-          socket.setTimeout(0)
-          authenticated = true
-        } else {
-          void respond(libraries, line)
-            .then((reply) => {
-              if (reply) socket.write(JSON.stringify(reply) + '\n')
-            })
-            .catch(() => socket.destroy())
-        }
+async function serve(socket, libraries, key) {
+  let authenticated = false
+  let frame = Buffer.alloc(128)
+  let size = 0
+  const deadline = setTimeout(() => socket.destroy(), 5000)
+  socket.once('close', () => clearTimeout(deadline))
+  // Async iteration applies read backpressure while each request and its reply finish.
+  for await (const chunk of socket) {
+    let start = 0
+    while (start < chunk.length && !socket.destroyed) {
+      const end = chunk.indexOf(10, start)
+      const part = chunk.subarray(start, end < 0 ? chunk.length : end)
+      const needed = size + part.length
+      if (needed > (authenticated ? 4 * 1024 * 1024 : 128)) return socket.destroy()
+      if (needed > frame.length) {
+        const larger = Buffer.alloc(Math.max(needed, Math.min(frame.length * 2, 4 * 1024 * 1024)))
+        frame.copy(larger, 0, 0, size)
+        frame = larger
       }
-    })
-  })
-  server.listen({ host: '127.0.0.1', port: 47683, exclusive: true })
-  await once(server, 'listening')
-  const temp = keyFile + '.' + randomBytes(10).toString('hex')
-  try {
-    await writeFile(temp, key, { flag: 'wx', mode: 0o600 })
-    await rename(temp, keyFile)
-  } catch (e) {
-    server.close()
-    await unlink(temp).catch(() => {})
-    throw e
+      part.copy(frame, size)
+      size = needed
+      if (end < 0) break
+      start = end + 1
+      const line = frame.subarray(0, frame[size - 1] === 13 ? size - 1 : size)
+      size = 0
+      if (!authenticated) {
+        if (line.length !== key.length || !timingSafeEqual(line, key)) return socket.destroy()
+        clearTimeout(deadline)
+        authenticated = true
+        continue
+      }
+      const reply = await respond(libraries, line.toString('utf8'))
+      if (reply && !socket.destroyed && socket.writable) {
+        await new Promise((resolve, reject) =>
+          socket.write(JSON.stringify(reply) + '\n', (e) => (e ? reject(e) : resolve()))
+        )
+      }
+    }
   }
-  return async () => {
-    await unlink(keyFile).catch(() => {})
-    for (const client of clients) client.destroy()
-    await new Promise((resolve) => server.close(resolve))
+  socket.end()
+}
+
+export async function listen(libraries, home = homedir()) {
+  const endpoint = await acquireEndpoint(home)
+  const key = Buffer.from(randomBytes(32).toString('hex'))
+  const clients = new Set()
+  const server = createServer({ allowHalfOpen: true }, (socket) => {
+    clients.add(socket)
+    socket.once('close', () => clients.delete(socket))
+    socket.on('error', () => socket.destroy())
+    void serve(socket, libraries, key).catch(() => socket.destroy())
+  })
+  server.maxConnections = 64
+  server.on('error', (e) => console.error('Wiki MCP listener:', e.message))
+  async function close() {
+    if (server.listening) {
+      const closed = new Promise((resolve) => server.close(resolve))
+      for (const client of clients) client.destroy()
+      await closed
+    }
+    await endpoint.release()
+  }
+  try {
+    server.listen({ host: '127.0.0.1', port: 0, exclusive: true })
+    await once(server, 'listening')
+    await endpoint.publish(server.address().port, key.toString())
+    return close
+  } catch (e) {
+    await close()
+    throw e
   }
 }
