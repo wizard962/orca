@@ -1,0 +1,4 @@
+Vetta Media Viewer for Orca
+Based on the preview design of Open Vetta, packages/plugins/presets/media-viewer.
+Open Vetta, Copyright 2026 Vetta (https://www.openvetta.com).
+Reimplemented for Orca's isolated document API. See LICENSE (Apache-2.0).

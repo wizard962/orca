@@ -1,0 +1,103 @@
+<body>
+<title>Vetta Media Viewer</title>
+<style>body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  color: var(--orca-foreground);
+  background: var(--orca-background);
+  font: 0.8125rem/1.5 var(--orca-font-sans);
+}
+header,
+output:not(:empty) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--orca-border);
+}
+header:empty,
+output:empty,
+[hidden] {
+  display: none;
+}
+output {
+  color: var(--orca-muted-foreground);
+  overflow-wrap: anywhere;
+}
+button,
+select {
+  color: inherit;
+  background: var(--orca-background);
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  font: inherit;
+  padding: 3px 8px;
+  max-width: 100%;
+}
+button:hover,
+button[aria-pressed='true'] {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+button:disabled {
+  opacity: 0.5;
+}
+main {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  min-height: 0;
+}
+main.grid {
+  background: repeating-conic-gradient(var(--orca-muted) 0 25%, transparent 0 50%) 0 0/20px 20px;
+}
+main.center {
+  display: flex;
+}
+main.center > * {
+  margin: auto;
+  flex: none;
+}
+pre {
+  font-family: var(--orca-font-mono);
+  padding: 12px;
+}
+video {
+  max-width: 100%;
+  max-height: 100%;
+}
+audio,
+.wave {
+  display: block;
+  width: min(90%, 48rem);
+  margin: 2rem auto;
+}
+.slide {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+.sheet {
+  position: relative;
+}
+.cell {
+  position: absolute;
+  box-sizing: border-box;
+  border: solid var(--orca-border);
+  border-width: 0 1px 1px 0;
+  padding: 2px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.label {
+  color: var(--orca-muted-foreground);
+  background: var(--orca-muted);
+}
+</style>
+<header></header><output role="status"></output><main></main>
+<script type="module" src="./bundle.js"></script>
+</body>

@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "pluginApi": 1,
+  "execution": "sandboxed-ui",
+  "id": "vetta-svg-viewer",
+  "name": "Vetta SVG Viewer",
+  "version": "0.1.0",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "capabilities": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "svg",
+        "title": "Vetta SVG",
+        "extensions": [".svg"],
+        "entry": "index.html",
+        "priority": "option",
+        "frame": "isolated",
+        "contentKind": "text"
+      }
+    ]
+  }
+}

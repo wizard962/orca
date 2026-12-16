@@ -1,0 +1,9 @@
+{
+  "name": "vetta-svg-viewer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../build.mjs svg",
+    "test": "node --test viewer.test.mjs"
+  }
+}

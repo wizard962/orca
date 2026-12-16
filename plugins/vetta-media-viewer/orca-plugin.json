@@ -1,0 +1,45 @@
+{
+  "manifestVersion": 2,
+  "pluginApi": 1,
+  "execution": "sandboxed-ui",
+  "id": "vetta-media-viewer",
+  "name": "Vetta Media Viewer",
+  "version": "0.1.0",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "capabilities": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "media",
+        "title": "Vetta Media",
+        "extensions": [
+          ".jpg",
+          ".jpeg",
+          ".png",
+          ".gif",
+          ".webp",
+          ".avif",
+          ".bmp",
+          ".ico",
+          ".mp3",
+          ".wav",
+          ".ogg",
+          ".flac",
+          ".aac",
+          ".m4a",
+          ".mp4",
+          ".mov",
+          ".webm",
+          ".mkv",
+          ".avi"
+        ],
+        "entry": "index.html",
+        "priority": "option",
+        "frame": "isolated",
+        "contentKind": "bytes"
+      }
+    ]
+  }
+}
