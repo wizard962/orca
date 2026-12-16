@@ -1,0 +1,49 @@
+{
+  "manifestVersion": 2,
+  "pluginApi": 1,
+  "execution": "trusted-worker",
+  "main": "worker.mjs",
+  "id": "vetta-wiki",
+  "name": "Vetta Wiki",
+  "version": "1.0.0",
+  "description": "Index local Markdown libraries, process sources in Orca chats and browse pages by tag.",
+  "engines": { "orca": ">=1.4.276" },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "settings:own" },
+    { "kind": "storage:own" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "wiki",
+        "title": "Vetta Wiki",
+        "entry": "panel.tsx",
+        "icon": "book",
+        "ui": "components"
+      }
+    ],
+    "settings": [
+      {
+        "key": "libraries",
+        "title": "知识库",
+        "description": "JSON 数组，每项包含 id 和绝对路径 root。配置 agent 和 worktree 后自动加工。修改后重启插件。",
+        "type": "string",
+        "multiline": true,
+        "default": "[]"
+      }
+    ],
+    "statusBarItems": [{ "id": "progress", "text": "Wiki", "icon": "book" }],
+    "mcpServers": [
+      {
+        "name": "vetta_wiki",
+        "command": "node",
+        "args": [
+          "-e",
+          "const key=require('node:fs').readFileSync(require('node:path').join(require('node:os').homedir(),'.vetta-wiki-key'),'utf8'),s=require('node:net').connect(47683,'127.0.0.1');s.on('connect',()=>{s.write(key+'\\n');process.stdin.pipe(s);s.pipe(process.stdout)});s.on('close',()=>process.stdin.destroy())"
+        ]
+      }
+    ]
+  }
+}
