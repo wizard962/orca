@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "id": "vetta-ocr",
+  "name": "Vetta OCR",
+  "version": "1.0.0",
+  "engines": { "orca": ">=1.4.276" },
+  "description": "Offline PP-OCRv5 for images and PDFs. Install vetta-ocr-mcp on PATH using install.py before enabling.",
+  "main": "worker.mjs",
+  "capabilities": [{ "kind": "workspace:read" }],
+  "contributes": {
+    "panels": [
+      {
+        "id": "ocr",
+        "title": "Vetta OCR",
+        "entry": "panel.tsx",
+        "icon": "file-text",
+        "ui": "components"
+      }
+    ],
+    "statusBarItems": [{ "id": "model", "icon": "file-text", "text": "OCR …" }],
+    "mcpServers": [{ "name": "vetta_ocr", "command": "vetta-ocr-mcp" }]
+  }
+}
