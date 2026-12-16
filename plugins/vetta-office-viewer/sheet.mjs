@@ -7,6 +7,7 @@ export function spreadsheet(bytes, signal) {
     cellFormula: false,
     bookVBA: false
   })
+  if (!workbook.SheetNames.length) throw Error('This workbook contains no worksheets.')
   const select = element('select')
   select.ariaLabel = 'Worksheet'
   for (const name of workbook.SheetNames) select.append(element('option', name))

@@ -1,17 +1,15 @@
 import { watch, main, element, button, imageView, status } from '../frame.mjs'
 import { mediaSource, fallback } from './media.mjs'
-watch(({ fileType, content: { bytes } }, signal) => {
+watch(({ fileType, content: { bytes } }, signal, fail) => {
   const { kind, url } = mediaSource(fileType, bytes, signal)
   if (kind === 'image') {
-    imageView(url, signal)
+    imageView(url, signal, fail)
     return
   }
   const player = element(kind)
   player.controls = true
   player.preload = 'metadata'
-  player.onerror = () => {
-    if (!signal.aborted) status.textContent = 'Unsupported media. ' + fallback
-  }
+  player.onerror = () => fail(Error('Unsupported media. ' + fallback))
   const loop = button('Loop', () => {
     player.loop = !player.loop
     loop.ariaPressed = String(player.loop)
@@ -50,6 +48,8 @@ watch(({ fileType, content: { bytes } }, signal) => {
       }
     }
   signal.addEventListener('abort', () => {
+    player.onerror = null
+    player.onloadedmetadata = null
     player.pause()
     player.removeAttribute('src')
     player.load()

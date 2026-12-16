@@ -22,3 +22,43 @@ test('oversize media recommends the native player before allocating a Blob', () 
     /native player/
   )
 })
+
+test('decode errors revoke the live Blob immediately, before the next document or unload', async () => {
+  const { JSDOM } = await import('jsdom')
+  const { window } = new JSDOM('<header></header><output></output><main></main>')
+  const { document, HTMLMediaElement } = window
+  // JSDOM has no media engine. Exercise the real error handlers and Node's Blob registry.
+  HTMLMediaElement.prototype.pause = HTMLMediaElement.prototype.load = () => {}
+  let update
+  const doc = (fileType, version) => ({ fileType, version, content: { bytes: new ArrayBuffer(4) } })
+  window.orca = {
+    document: {
+      onDidChange(callback) {
+        update = callback
+        return { dispose() {} }
+      },
+      async get() {
+        return doc('png', 1)
+      }
+    }
+  }
+  Object.assign(globalThis, { window, document })
+  try {
+    await import('./viewer.mjs')
+    for (const [index, type] of ['png', 'mp3', 'mp4'].entries()) {
+      update(doc(type, index + 1))
+      await Promise.resolve()
+      const target = document.querySelector('main').firstElementChild
+      const url = target.src
+      assert.ok(resolveObjectURL(url))
+      target.dispatchEvent(new window.Event('error'))
+      assert.equal(resolveObjectURL(url), undefined)
+      if (target instanceof HTMLMediaElement) assert.equal(target.hasAttribute('src'), false)
+    }
+  } finally {
+    window.dispatchEvent(new window.Event('pagehide'))
+    window.close()
+    delete globalThis.window
+    delete globalThis.document
+  }
+})

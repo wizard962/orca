@@ -19,15 +19,18 @@ export function watch(render) {
     if (doc.version <= version) return
     version = doc.version
     active?.abort()
-    active = new AbortController()
+    const controller = new AbortController()
+    active = controller
     main.replaceChildren()
     main.className = ''
     main.onscroll = null
     bar.replaceChildren()
     status.replaceChildren()
-    const { signal } = active
+    const { signal } = controller
     const fail = (error) => {
-      if (!signal.aborted) status.textContent = error.message || String(error)
+      if (signal.aborted) return
+      controller.abort()
+      status.textContent = error?.message || String(error)
     }
     Promise.resolve()
       .then(() => {
@@ -52,7 +55,7 @@ export function watch(render) {
     { once: true }
   )
 }
-export function imageView(url, signal) {
+export function imageView(url, signal, fail) {
   main.classList.add('center')
   const img = element('img')
   img.alt = 'Image preview'
@@ -67,6 +70,7 @@ export function imageView(url, signal) {
   const reset = button('100%', () => resize(1))
   button('+', () => resize(zoom * 1.25)).ariaLabel = 'Zoom in'
   function fit() {
+    if (main.clientWidth <= 0 || main.clientHeight <= 0) return resize(1)
     resize(
       Math.min(
         1,
@@ -78,7 +82,10 @@ export function imageView(url, signal) {
   button('Fit', fit)
   img.onload = fit
   img.onerror = () => {
-    if (!signal.aborted) status.textContent = 'Cannot decode this image.'
+    if (signal.aborted) return
+    const message = 'Cannot decode this image.'
+    if (fail) fail(Error(message))
+    else status.textContent = message
   }
   img.style.cssText = 'cursor:grab;touch-action:none'
   img.onpointerdown = (e) => {

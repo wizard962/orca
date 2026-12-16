@@ -19,7 +19,7 @@ export const csp = {
     replace(
       /docx-preview\.mjs$/,
       'span.innerHTML = `&#x${elem.char};`;',
-      'span.textContent = String.fromCodePoint(parseInt(elem.char,16));'
+      'const cp = parseInt(elem.char, 16); span.textContent = cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "";'
     )
   }
 }
