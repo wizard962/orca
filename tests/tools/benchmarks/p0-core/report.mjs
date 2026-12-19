@@ -62,7 +62,15 @@ function metrics(scene, raw) {
     }
   }
   if (scene === 'stream') {
-    return { rendererHeapBytes: series(raw.samples, 'heap') }
+    return {
+      rendererHeapBytes: series(raw.samples, 'heap'),
+      ...Object.fromEntries(
+        (raw.resources ?? []).map((r) => [
+          `${r.phase}.rendererPrivateBytes`,
+          r.rendererPrivateBytes
+        ])
+      )
+    }
   }
   if (scene === 'chat') {
     return { lowMb: raw.lowMb, highMb: raw.highMb }
@@ -73,9 +81,14 @@ function metrics(scene, raw) {
   if (scene === 'resource' || scene.startsWith('park')) {
     return Object.fromEntries(
       Object.entries(raw.states).flatMap(([arm, state]) =>
-        ['paneManagerCount', 'attachedWebglContexts', 'cdpJsHeapUsedMB'].map((k) => [
+        [
+          'paneManagerCount',
+          'attachedWebglContexts',
+          'cdpJsHeapUsedMB',
+          'rendererPrivateBytes'
+        ].map((k) => [
           `${arm}.${k}`,
-          state[k]
+          k === 'rendererPrivateBytes' ? state.resources?.rendererPrivateBytes : state[k]
         ])
       )
     )
@@ -197,7 +210,18 @@ export function report(dir, meta, a, b) {
   const verdict = issues.length
     ? `Unconfirmed — ${issues.join(', ')}`
     : 'A/A measured, no improvement claim'
-  save(path('baseline.json'), { ...meta, verdict, noise, rounds: [a, b] })
+  save(path('baseline.json'), {
+    ...meta,
+    verdict,
+    noise,
+    noisePercent: Object.fromEntries(
+      Object.entries(noise).map(([key, gap]) => [
+        key,
+        gap !== null && a.summary[key] > 0 ? (gap / a.summary[key]) * 100 : null
+      ])
+    ),
+    rounds: [a, b]
+  })
   writeFileSync(
     path('baseline.md'),
     `${[

@@ -113,7 +113,7 @@ export async function parking(dir, launchCopy) {
     try {
       const enabled = arm === 'parkingOn'
       const state = await measure(copy.page, repo, enabled)
-      states[arm] = state
+      states[arm] = { ...state, resources: await copy.capture(arm) }
       if (state.parked === null || (enabled ? state.parked === 0 : state.parked !== 0)) {
         incomplete.push('unconfirmed parking')
       }

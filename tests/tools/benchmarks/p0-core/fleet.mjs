@@ -1,7 +1,7 @@
 import { _electron as electron } from '@stablyai/playwright-test'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
-import { join, resolve, dirname } from 'node:path'
+import { join, resolve, dirname, basename } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { waitForAppWindow } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-app-ready.mjs'
 import {
@@ -22,6 +22,7 @@ import {
   pointClaudeAtStub,
   writeClaudeStub
 } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-launch-burst.mjs'
+import { platformMemory } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-platform-memory.mjs'
 import { parking } from './parking.mjs'
 import { bounds, read, save } from './scenarios.mjs'
 
@@ -35,7 +36,32 @@ if (
   throw new Error('Use the P0 runner')
 }
 const repoRoot = resolve(import.meta.dirname, '../../../..')
-const sha = read(join(dirname(dir), 'run.json')).commit
+const { commit: sha, mode } = read(join(dirname(dir), 'run.json'))
+const started = performance.now()
+async function capture(app, page, phase) {
+  const memory = await page.evaluate(() => window.api.crashReports.readProcessMemory())
+  const windowHandle = await app.browserWindow(page)
+  const rendererPid = await windowHandle.evaluate((win) => win.webContents.getOSProcessId())
+  await windowHandle.dispose()
+  const rows = await app.evaluate(({ app }) =>
+    app.getAppMetrics().map(({ pid, creationTime, type, memory }) => ({
+      pid,
+      start: creationTime,
+      type,
+      workingSetKb: memory.workingSetSize
+    }))
+  )
+  const ledger = platformMemory(rows)
+  return {
+    sampleId: basename(dir),
+    phase,
+    at: Date.now(),
+    elapsedMs: performance.now() - started,
+    ledger,
+    rendererPid,
+    rendererPrivateBytes: memory ? memory.privateKB * 1024 : null
+  }
+}
 const seedDir = join(dir, 'seed')
 const runDir = join(dir, 'load')
 async function launchCopy({ userDataDir, label, extraEnv }) {
@@ -73,7 +99,7 @@ async function launchCopy({ userDataDir, label, extraEnv }) {
   try {
     const page = await waitForAppWindow(app, { label, userDataDir, outDir: dir, stderrTail: [] })
     await page.setViewportSize({ width: bounds.width, height: bounds.height })
-    return { app, page, close }
+    return { app, page, close, capture: (phase) => capture(app, page, phase) }
   } catch (error) {
     await close()
     throw error
@@ -119,7 +145,7 @@ async function stream() {
   const userDataDir = join(runDir, 'user-data')
   copyProfile(seedDir, userDataDir)
   const stub = writeClaudeStub(join(runDir, 'stub'), repoRoot)
-  const { page, close } = await launchCopy({ userDataDir, label: 'stream' })
+  const { app, page, close } = await launchCopy({ userDataDir, label: 'stream' })
   try {
     await pointClaudeAtStub(page, stub.command)
     const { sessions } = await createChatBurst(page, 1, 0, 'long-reply 1')
@@ -128,7 +154,9 @@ async function stream() {
       throw new Error('Chat did not mount')
     }
     const { sessionId } = session
-    for (let turn = 1; turn <= 100; turn++) {
+    const historyTurns = mode === 'smoke' ? 10 : 100
+    const durationMs = mode === 'smoke' ? 30000 : 300000
+    for (let turn = 1; turn <= historyTurns; turn++) {
       if (turn > 1) {
         await send(page, sessionId, `long-reply ${turn}`)
       }
@@ -140,17 +168,20 @@ async function stream() {
         }
       }
     }
+    const before = await capture(app, page, 'history')
     await send(page, sessionId, 'stream-load')
     const samples = []
     const start = Date.now()
-    while (Date.now() - start < 300000) {
+    while (Date.now() - start < durationMs) {
       const heap = await page.evaluate(() => performance.memory?.usedJSHeapSize)
       samples.push({ at: Date.now(), heap })
       await sleep(5000)
     }
     return {
       samples,
-      historyTurns: 100,
+      historyTurns,
+      durationMs,
+      resources: [before, await capture(app, page, 'stream-end')],
       attachments: 0,
       incomplete: ['verify delivered stream rate and history count against provider receipts']
     }

@@ -23,6 +23,10 @@ const meta = {
   mode,
   background: true,
   releaseMinutes: { 1: null, 5: null, 15: null },
+  firstInputMs: null,
+  sqlQueueDepth: null,
+  decodedBytes: null,
+  replayBytes: null,
   wake: { powerEvents: null, firstPaintMs: null, gapsOver250: null, maxGapMs: null },
   commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   platform: os.platform(),
@@ -35,7 +39,7 @@ const meta = {
   conditions: process.env.P0_CONDITIONS ?? 'unverified',
   samples: []
 }
-if (smoke && !/^(empty|restore|daemon|idle|jank)/.test(scene)) {
+if (smoke && !/^(empty|restore|daemon|idle|jank|stream)/.test(scene)) {
   throw new Error('Use aa for full workloads')
 }
 const rounds = []

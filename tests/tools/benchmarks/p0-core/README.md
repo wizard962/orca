@@ -31,7 +31,7 @@ Check for surviving children before discarding a run, especially after interrupt
 ## Frozen workload
 
 `smoke` runs A1 and A2 once each for startup, daemon, idle or jank and always marks
-insufficient samples. `aa` uses the counts below. Each row is a separate invocation.
+insufficient samples. `smoke stream` uses the full seed with 10 history turns and 30 seconds of streaming. Parking and stream endpoints include the Electron process ledger and the observed renderer’s private bytes. Missing counters stay null. `aa` uses the counts below. Each row is a separate invocation.
 
 | Scene                       | Seed and measurement per round                                                                                                                                                                                                                                                                                                                                                                            |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
