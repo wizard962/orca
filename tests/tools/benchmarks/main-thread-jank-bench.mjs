@@ -353,6 +353,7 @@ async function main() {
   const measureStartWallMs = startedAtWallMs + args.warmupS * 1000
   const reports = allReports.filter((report) => report.wallMs >= measureStartWallMs)
   killProcessTree(child)
+  child.stderr.destroy()
   if (logStreamChild) {
     killProcessTree(logStreamChild)
   }

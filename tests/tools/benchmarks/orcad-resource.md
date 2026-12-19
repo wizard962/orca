@@ -1,15 +1,17 @@
 # Isolated orcad resource census
 
-On macOS with Node 24, build the current checkout with `pnpm build:orcad` and `pnpm build:cli`.
+On macOS with Node 24, build the current checkout with `pnpm build:mobile-web`, `pnpm build:orcad` and `pnpm build:cli`.
+Install mobile dependencies first. The server checks the exact runtime path, so use the bundled Node below.
 Run from the repository root. Each invocation creates and removes its own HOME, temporary directory
 and profile, binds a fresh loopback port and refuses to overwrite an output file.
 
 ```sh
 export ORCA_BACKGROUND_LAUNCH=1
 run=$(mktemp -d)
+runtime="out/runtimes/node-$(cat out/orcad/.runtime-node)/bin/node"
 swiftc native/process-footprint-macos/main.swift -o "$run/footprint"
-ORCA_RESOURCE_RECORDER=0 node tests/tools/benchmarks/orcad-resource-bench.mjs "$run/footprint" "$run/off.json"
-ORCA_RESOURCE_RECORDER=1 node tests/tools/benchmarks/orcad-resource-bench.mjs "$run/footprint" "$run/on.json"
+ORCA_RESOURCE_RECORDER=0 "$runtime" tests/tools/benchmarks/orcad-resource-bench.mjs "$run/footprint" "$run/off.json"
+ORCA_RESOURCE_RECORDER=1 "$runtime" tests/tools/benchmarks/orcad-resource-bench.mjs "$run/footprint" "$run/on.json"
 ```
 
 This macOS fixture only collects raw startup, status and idle samples. Terminal output, reconnects,
