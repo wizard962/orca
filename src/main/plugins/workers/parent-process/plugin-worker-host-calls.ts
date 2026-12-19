@@ -3,6 +3,10 @@
 export class PluginWorkerHostCalls {
   private readonly calls = new Map<number, AbortController>()
 
+  get size(): number {
+    return this.calls.size
+  }
+
   start(id: number): AbortSignal {
     const controller = new AbortController()
     this.calls.set(id, controller)

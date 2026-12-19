@@ -1,3 +1,4 @@
+import { pluginNeedsResidentWorker } from './plugin-resident-worker'
 import { capabilityKinds } from '../../../../shared/plugins/capabilities/plugin-capabilities'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
 import { isInvalidDiscoveredPlugin } from '../../discovery/plugin-discovery'
@@ -32,4 +33,13 @@ export function collectApprovedWorkerSpecs(
     )
   }
   return specs
+}
+
+// Consent can change without a discovery scan, so include disabled workers.
+export function hasReapablePlugin(plugin: DiscoveredPlugin): boolean {
+  return (
+    !isInvalidDiscoveredPlugin(plugin) &&
+    !!plugin.manifest.main &&
+    !pluginNeedsResidentWorker(plugin.manifest)
+  )
 }

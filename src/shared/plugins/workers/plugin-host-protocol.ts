@@ -23,6 +23,7 @@ export const WORKER_EVENTS = {
   init: 'init',
   /** worker → host, `{ commands }` registered on activate. */
   ready: 'ready',
+  subscribed: 'subscribed',
   log: 'log',
   fatal: 'fatal',
   shutdown: 'shutdown',
@@ -72,7 +73,8 @@ export const pluginWorkerDeliverParamsSchema = lazyZodSchema(() =>
 export const pluginWorkerReadySchema = lazyZodSchema(() =>
   z.object({
     /** Command ids the worker registered handlers for (⊆ manifest commands). */
-    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
+    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
+    idleRestartable: z.literal(true).optional()
   })
 )
 
@@ -92,6 +94,7 @@ export type PluginWorkerInit = z.infer<typeof pluginWorkerInitSchema>
 const pluginWorkerChildEventSchema = lazyZodSchema(() =>
   z.discriminatedUnion('event', [
     z.object({ event: z.literal(WORKER_EVENTS.ready), payload: pluginWorkerReadySchema }),
+    z.object({ event: z.literal(WORKER_EVENTS.subscribed) }),
     z.object({ event: z.literal(WORKER_EVENTS.log), payload: pluginWorkerLogSchema }),
     z.object({ event: z.literal(WORKER_EVENTS.fatal), payload: pluginWorkerFatalSchema }),
     z.object({ event: z.literal(WORKER_EVENTS.panelPost), payload: pluginWorkerPanelPostSchema })

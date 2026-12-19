@@ -183,6 +183,10 @@ export class PluginWorkerController {
     this.stopTokens.set(pluginKey, (this.stopTokens.get(pluginKey) ?? 0) + 1)
   }
 
+  diagnostics(pluginKey: string) {
+    return this.manager.diagnostics(pluginKey)
+  }
+
   reapIdle(): void {
     this.manager.reapIdle()
   }

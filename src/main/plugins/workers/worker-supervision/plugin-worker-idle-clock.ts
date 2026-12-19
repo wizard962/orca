@@ -1,8 +1,9 @@
 import { PLUGIN_WORKER_REAP_INTERVAL_MS } from '../../../../shared/plugins/workers/plugin-host-protocol'
 
 type ReapableWorker = {
-  spec: { keepWarm?: true }
-  handle: { inFlightCount(): number; lastActivityAt(): number }
+  spec: { keepWarm?: true; commandOnly?: boolean }
+  lastAcquiredAt: number
+  handle: { readonly idleRestartable?: boolean; inFlightCount(): number; lastActivityAt(): number }
 }
 
 /** Tracks reaper sweeps so time the machine spent asleep never counts as worker idleness. */
@@ -17,22 +18,41 @@ export class PluginWorkerIdleClock {
     this.lastSweepAt ??= now
   }
 
+  idleMs(worker: ReapableWorker, now: number): number {
+    if (worker.handle.inFlightCount() > 0) {
+      return 0
+    }
+    return Math.max(
+      0,
+      now - Math.max(worker.lastAcquiredAt, worker.handle.lastActivityAt(), this.windowStartAt)
+    )
+  }
+
+  threshold(worker: ReapableWorker): number {
+    return worker.spec.commandOnly && worker.handle.idleRestartable
+      ? Math.min(this.idleReapMs, 2 * PLUGIN_WORKER_REAP_INTERVAL_MS)
+      : this.idleReapMs
+  }
+
   /** Records a sweep at `now` and returns the workers idle for a full reap window. */
-  idleWorkers<T extends ReapableWorker>(
+  *idleWorkers<T extends ReapableWorker>(
     workers: ReadonlyMap<string, T>,
     now: number
-  ): [string, T][] {
+  ): Generator<[string, T]> {
     // Why: a sweep gap well past the interval means the machine slept, and
     // worker timers slept with it, so that wall-clock time isn't idleness.
     if (this.lastSweepAt !== null && now - this.lastSweepAt > 2 * PLUGIN_WORKER_REAP_INTERVAL_MS) {
       this.windowStartAt = now
     }
     this.lastSweepAt = now
-    return [...workers].filter(
-      ([, worker]) =>
+    for (const [key, worker] of workers) {
+      if (
         !worker.spec.keepWarm &&
         worker.handle.inFlightCount() === 0 &&
-        now - Math.max(worker.handle.lastActivityAt(), this.windowStartAt) > this.idleReapMs
-    )
+        this.idleMs(worker, now) > this.threshold(worker)
+      ) {
+        yield [key, worker]
+      }
+    }
   }
 }

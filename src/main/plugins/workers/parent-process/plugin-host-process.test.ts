@@ -3,6 +3,8 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import {
   pluginEvent,
+  pluginRequest,
+  pluginCancel,
   pluginResult,
   type PluginEnvelope
 } from '../../../../shared/plugins/frames/plugin-protocol'
@@ -59,6 +61,18 @@ async function startReadyWorker() {
 }
 
 describe('startPluginWorker event delivery', () => {
+  it('counts worker-to-host calls until completion or cancellation', async () => {
+    const { handle, child } = await startReadyWorker()
+    child.emit('message', pluginRequest(1, 'storage.get', {}))
+    child.emit('message', pluginRequest(2, 'storage.get', {}))
+    expect(handle.inFlightCount()).toBe(2)
+    child.emit('message', pluginCancel(1))
+    expect(handle.inFlightCount()).toBe(1)
+    await Promise.resolve()
+    expect(handle.inFlightCount()).toBe(0)
+    child.emit('exit', 0)
+  })
+
   it('holds a burst past the in-flight window and sends it in order as acks arrive', async () => {
     const { handle, child, deliveries } = await startReadyWorker()
     // IPC acks arrive on a later turn, so a synchronous burst is fully sent before any can land.

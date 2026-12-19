@@ -8,6 +8,22 @@ import type {
 } from '../parent-process/plugin-host-process-types'
 import type { PluginWorkerSlotLease, PluginWorkerSlotPool } from './plugin-worker-slot-pool'
 
+export type PluginWorkerManagerOptions = {
+  entryPath: string
+  maxActive?: number
+  idleReapMs?: number
+  workerFactory?: PluginWorkerFactory
+  executeHostCall: (
+    pluginKey: string,
+    method: string,
+    params: unknown,
+    signal?: AbortSignal
+  ) => ReturnType<PluginWorkerHostCallExecutor>
+  onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
+  log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
+  onWorkerStateChange: (pluginKey: string) => void
+}
+
 export type PluginWorkerSpawnSpec = {
   pluginKey: string
   rootDir: string
@@ -22,6 +38,8 @@ export type PluginWorkerSpawnSpec = {
   allowProposed?: true
   /** Not reaped when idle: Orca waits on it (hooks), so a cold start must not be on that path. */
   keepWarm?: true
+  residentReasons?: readonly ('hooks' | 'statusBar')[]
+  commandOnly?: boolean
 }
 
 /** A requested worker and the checks every spawn of it, including crash restarts, must pass. */
@@ -48,6 +66,7 @@ export type StartedPluginWorker = {
   spec: PluginWorkerSpawnSpec
   generation: number
   handle: PluginWorkerHandle
+  lastAcquiredAt: number
   lease: PluginWorkerSlotLease
   completeStart(): { exited: boolean; code: number | null }
 }
@@ -97,6 +116,7 @@ export async function startPluginWorkerAttempt(options: {
       generation: options.generation,
       handle,
       lease,
+      lastAcquiredAt: Date.now(),
       completeStart: () => {
         startCompleted = true
         return { exited: earlyExit, code: earlyExitCode }
