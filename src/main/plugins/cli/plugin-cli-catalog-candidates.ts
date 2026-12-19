@@ -34,6 +34,7 @@ import {
 export type PluginCliCatalogs = {
   marketplace: Pick<
     PluginMarketplaceService,
+    | 'seedDefaultSources'
     | 'listSources'
     | 'listPlugins'
     | 'findPlugin'
@@ -79,6 +80,7 @@ async function findListing(
   pluginKey: string,
   selector: string | undefined
 ): Promise<{ listing: PluginMarketplaceListing; state: PluginMarketplaceSourceState }> {
+  await catalogs.marketplace.seedDefaultSources()
   const sources = await catalogs.marketplace.listSources()
   const allowed = selector
     ? sources.filter((state) => matchesCatalogSelector(state, selector))

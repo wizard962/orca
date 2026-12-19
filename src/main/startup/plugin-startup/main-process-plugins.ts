@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import { app, BrowserWindow, net } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
@@ -44,14 +44,12 @@ import {
 } from '../../plugins/installation/plugin-team-install-policy'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 import {
-  createOfficialMarketplaceSeedRequester,
   createPluginAutoUpdateStartupController,
   createPluginEffectiveEnablementSync
 } from './plugin-startup-background-tasks'
 
 const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
-// Why: the official catalog fetch must not compete with first paint; opening the marketplace seeds sooner.
-const PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS = 15_000
+const TEAM_PLUGIN_POLICY_STARTUP_DELAY_MS = 15_000
 
 export type InitializeMainProcessPluginsOptions = {
   activatedAtRuntime?: boolean
@@ -125,11 +123,6 @@ export async function initializeMainProcessPlugins(
       getPluginBlock
     })
     core.ensurePluginMarketplaceServices = ensureMarketplaceServices
-    const requestOfficialMarketplaceSeed = createOfficialMarketplaceSeedRequester({
-      core,
-      store,
-      ensureMarketplaceServices
-    })
     const bundledPluginRoot = bundledPluginRootForApp(app)
     const appearance = createDesktopPluginAppearance(
       store,
@@ -206,7 +199,6 @@ export async function initializeMainProcessPlugins(
       store,
       isPackaged: app.isPackaged,
       requestBundledPluginBootstrap,
-      requestOfficialMarketplaceSeed,
       refreshKillList: () => void killListService.refresh().catch(warnSafetyListRefresh),
       syncKillListPeriodicRefresh: (enabled) => killListService.syncPeriodicRefresh(enabled),
       autoUpdateStartup
@@ -263,7 +255,7 @@ export async function initializeMainProcessPlugins(
     const stopTeamPluginPolicy = watchTeamPluginPolicy(
       pluginService,
       ensureMarketplaceServices,
-      reconcileTeamPolicyImmediately ? 0 : PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
+      reconcileTeamPolicyImmediately ? 0 : TEAM_PLUGIN_POLICY_STARTUP_DELAY_MS,
       store,
       {
         initialRefresh: {
@@ -286,15 +278,6 @@ export async function initializeMainProcessPlugins(
       killListService.syncPeriodicRefresh(true)
     }
     requestBundledPluginBootstrap()
-    if (activatedAtRuntime) {
-      requestOfficialMarketplaceSeed()
-    } else if (effectivelyEnabled) {
-      setTimeout(() => {
-        if (net.isOnline()) {
-          requestOfficialMarketplaceSeed()
-        }
-      }, PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS).unref?.()
-    }
   } catch (error) {
     runRollbacks()
     throw error

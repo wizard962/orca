@@ -86,13 +86,11 @@ export function registerPluginMarketplaceHandlers(
     })
   })
   const refreshStaleCatalogs = createStaleMarketplaceRefresh(services.marketplace)
-  // Startup defers the official seed; a marketplace view must not wait for that timer.
-  const ensureOfficialSeed = async (waitForRefresh: boolean): Promise<void> => {
+  const ensureCatalogs = async (waitForRefresh: boolean): Promise<void> => {
     if (getSettings().pluginSystemEnabled !== true) {
       return
     }
-    void services.marketplace.seedOfficialSource().catch(() => undefined)
-    void services.marketplace.seedCommunitySource().catch(() => undefined)
+    void services.marketplace.seedDefaultSources()
     // Why: browsing a catalog is what keeps it current when nothing is installed from one.
     const refresh = refreshStaleCatalogs(PLUGIN_AUTO_UPDATE_INTERVAL_MS).catch(() => undefined)
     // Why: theme and language reads must not wait on a refresh of some other stale source.
@@ -113,7 +111,7 @@ export function registerPluginMarketplaceHandlers(
     clearTimeout(timer)
   }
   ipc.handle('plugins:listMarketplaces', async (_event, args: unknown) => {
-    await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
+    await ensureCatalogs(listMarketplaceSchema.parse(args).waitForRefresh === true)
     return services.marketplace.listSources()
   })
   ipc.handle('plugins:addMarketplace', async (_event, args: unknown) => {
@@ -132,7 +130,7 @@ export function registerPluginMarketplaceHandlers(
       : services.marketplace.refreshAll()
   })
   ipc.handle('plugins:listMarketplacePlugins', async (_event, args: unknown) => {
-    await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
+    await ensureCatalogs(listMarketplaceSchema.parse(args).waitForRefresh === true)
     return (await services.marketplace.listPlugins()).map(pluginViewListing)
   })
   ipc.handle('plugins:previewMarketplacePlugin', async (_event, args: unknown) => {
