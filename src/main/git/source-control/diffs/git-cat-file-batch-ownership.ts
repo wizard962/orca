@@ -8,7 +8,12 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { readGlobalAndSystemGitConfigSignature } from '../../remotes/effective-git-config-signature'
-import { readWorkingTreeComponent } from '../input-stamps/worktree-diff-stamp'
+import { findEnclosingGitDir } from '../resolve-git-dir'
+import {
+  readHeadAndIndexStampForGitDir,
+  type WorktreeDiffStamp,
+  readWorkingTreeComponent
+} from '../input-stamps/worktree-diff-stamp'
 
 const OWNERSHIP_VERIFY_TIMEOUT_MS = 5_000
 const OWNERSHIP_VERIFY_TTL_MS = 5 * 60_000
@@ -176,4 +181,53 @@ export async function verifyWorktreeGitDirOwnership(
     options.signal,
     false
   )
+}
+
+const HOST_FS_PROBE_DEADLINE_MS = 2_000
+export async function verifyBatchTarget(
+  worktreePath: string,
+  routed: GitRuntimeOptions,
+  isImmutableOid: boolean,
+  effectiveWsl: boolean,
+  relativeSpec: boolean
+): Promise<{
+  mutableStamp: WorktreeDiffStamp | null
+  fixedOidReplaceStamp: string | null
+  targetGitDir: string | null
+} | null> {
+  const hostProbe = <T>(promise: Promise<T>): Promise<T | null> =>
+    withDeadlineAndSignal(promise, HOST_FS_PROBE_DEADLINE_MS, routed.signal, null)
+  // Single gitdir/commondir lookup feeds both mutable stamping and --git-dir spawning to avoid pointer-edit skew.
+  const located =
+    !effectiveWsl && !relativeSpec ? await hostProbe(findEnclosingGitDir(worktreePath, {})) : null
+  if ((!isImmutableOid || (process.platform === 'win32' && !effectiveWsl)) && !located) {
+    return null
+  }
+
+  const mutableStamp =
+    !isImmutableOid && located
+      ? await hostProbe(readHeadAndIndexStampForGitDir(located.gitDir))
+      : null
+  if (!isImmutableOid && !mutableStamp) {
+    return null
+  }
+
+  const fixedOidReplaceStamp =
+    isImmutableOid && located
+      ? await hostProbe(readFixedOidReplaceSafeStamp(located.commonDir))
+      : null
+  if (isImmutableOid && !effectiveWsl && located && fixedOidReplaceStamp === null) {
+    return null
+  }
+  if (
+    !effectiveWsl &&
+    located &&
+    !(await verifyWorktreeGitDirOwnership(worktreePath, located, routed))
+  ) {
+    return null
+  }
+
+  const targetGitDir = located ? (isImmutableOid ? located.commonDir : located.gitDir) : null
+
+  return { mutableStamp, fixedOidReplaceStamp, targetGitDir }
 }

@@ -1,12 +1,17 @@
 export type BatchBlobOutcome =
   | { kind: 'blob'; buffer: Buffer }
   | { kind: 'too-large' }
+  | { kind: 'tree'; buffer: Buffer; oidBytes: number }
+  | { kind: 'verify-entry' }
+  | { kind: 'absent' }
+  | { kind: 'gitlink'; oid: string }
   | { kind: 'fallback' }
 
 type ParserState =
   | { mode: 'header' }
   | {
       mode: 'body'
+      oidBytes: number
       objectType: string
       expectedBytes: number
       bodyChunks: Buffer[]
@@ -85,7 +90,10 @@ export class GitCatFileBatchParser {
       this.buffer = this.buffer.subarray(nl + 1)
       const parsed = parseBatchHeader(headerLine)
       if (parsed.kind === 'fallback') {
-        return { kind: 'resolved', outcome: { kind: 'fallback' } }
+        return {
+          kind: 'resolved',
+          outcome: headerLine.endsWith(' missing') ? { kind: 'verify-entry' } : { kind: 'fallback' }
+        }
       }
       if (parsed.kind === 'desync') {
         return { kind: 'desync' }
@@ -98,6 +106,7 @@ export class GitCatFileBatchParser {
       }
       this.state = {
         mode: 'body',
+        oidBytes: headerLine.indexOf(' ') / 2,
         objectType: parsed.objectType,
         expectedBytes: parsed.size,
         bodyChunks: [],
@@ -129,7 +138,11 @@ export class GitCatFileBatchParser {
     const outcome: BatchBlobOutcome =
       this.state.objectType === 'blob'
         ? { kind: 'blob', buffer: singleChunk ? Buffer.from(payload) : payload }
-        : { kind: 'fallback' }
+        : this.state.objectType === 'tree'
+          ? { kind: 'tree', buffer: payload, oidBytes: this.state.oidBytes }
+          : this.state.objectType === 'commit'
+            ? { kind: 'verify-entry' }
+            : { kind: 'fallback' }
     this.state = { mode: 'header' }
     return { kind: 'resolved', outcome }
   }

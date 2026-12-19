@@ -1,4 +1,5 @@
 import * as path from 'node:path'
+import { withRepositoryGitCause } from '../../repository-git-cause'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
@@ -58,13 +59,19 @@ export async function getDiff(
   ])
   // Register before any await so concurrent reads also coalesce settled-cache lookup I/O.
   return gitDiffReadDedupe.run(readKey, () =>
-    loadDiffThroughSettledCache(
-      readKey,
+    withRepositoryGitCause(
       worktreePath,
-      filePath,
-      staged,
-      compareAgainstHead,
-      options
+      options,
+      { family: 'diff', reason: 'worktree-diff', cache: 'miss' },
+      () =>
+        loadDiffThroughSettledCache(
+          readKey,
+          worktreePath,
+          filePath,
+          staged,
+          compareAgainstHead,
+          options
+        )
     )
   )
 }

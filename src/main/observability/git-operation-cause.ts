@@ -3,8 +3,22 @@ import { createHash } from 'node:crypto'
 import { hasActiveTraceSink } from './tracer'
 
 export type GitOperationCause = {
-  family: 'catalog' | 'refs' | 'status' | 'fetch' | 'setup' | 'cleanup'
+  family:
+    | 'diff'
+    | 'plugin-catalog'
+    | 'source-control'
+    | 'catalog'
+    | 'refs'
+    | 'status'
+    | 'fetch'
+    | 'setup'
+    | 'cleanup'
   reason:
+    | 'worktree-diff'
+    | 'branch-diff'
+    | 'commit-diff'
+    | 'plugin-catalog-fetch'
+    | 'source-control-read'
     | 'desktop-catalog'
     | 'runtime-catalog'
     | 'worktree-scan'

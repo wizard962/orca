@@ -75,6 +75,27 @@ describe('a compared commit Git cannot read', () => {
     }
   })
 
+  it('does not treat a lost blob in a readable tree as a new file', async () => {
+    const blob = await git(['rev-parse', `${parent}:kept.txt`])
+    await rm(join(repo, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
+    await expect(
+      getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'kept.txt' })
+    ).rejects.toThrow('could not read')
+  })
+
+  it('resolves each side of a nested rename independently of concurrent absent paths', async () => {
+    await git(['mv', 'kept.txt', 'dir/new name'])
+    await git(['commit', '-qm', 'rename'])
+    const commitOid = await git(['rev-parse', 'HEAD'])
+    const args = { commitOid, parentOid: head, filePath: 'dir/new name' }
+    const [renamed, added] = await Promise.all([
+      getCommitDiff(repo, { ...args, oldPath: 'kept.txt' }),
+      getCommitDiff(repo, args)
+    ])
+    expect(renamed).toMatchObject({ originalContent: 'two\n', modifiedContent: 'two\n' })
+    expect(added).toMatchObject({ originalContent: '', modifiedContent: 'two\n' })
+  })
+
   it('fails when the commit exists but its tree was lost', async () => {
     const tree = await git(['rev-parse', `${parent}^{tree}`])
     await rm(join(repo, '.git', 'objects', tree.slice(0, 2), tree.slice(2)))
