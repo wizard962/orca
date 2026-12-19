@@ -1,0 +1,186 @@
+import { _electron as electron } from '@stablyai/playwright-test'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join, resolve, dirname } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { waitForAppWindow } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-app-ready.mjs'
+import {
+  stopCopyDaemons,
+  copyProfile
+} from '../../../../config/scripts/performance/fleet-gate/fleet-gate-copies.mjs'
+import { buildSyntheticFleetSeed } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-synthetic-seed.mjs'
+import {
+  chatMemoryOnce,
+  idleLiveChatCount
+} from '../../../../config/scripts/performance/fleet-gate/fleet-gate-chat-memory.mjs'
+import {
+  appMemorySoakOnce,
+  showChat
+} from '../../../../config/scripts/performance/fleet-gate/fleet-gate-app-memory-soak.mjs'
+import {
+  createChatBurst,
+  pointClaudeAtStub,
+  writeClaudeStub
+} from '../../../../config/scripts/performance/fleet-gate/fleet-gate-launch-burst.mjs'
+import { parking } from './parking.mjs'
+import { bounds, read, save } from './scenarios.mjs'
+
+const [scene, dir] = process.argv.slice(2)
+if (
+  !dir ||
+  dir !== process.env.TMPDIR ||
+  dir !== process.env.HOME ||
+  !['chat', 'soak', 'stream', 'park', 'park-fast'].includes(scene)
+) {
+  throw new Error('Use the P0 runner')
+}
+const repoRoot = resolve(import.meta.dirname, '../../../..')
+const sha = read(join(dirname(dir), 'run.json')).commit
+const seedDir = join(dir, 'seed')
+const runDir = join(dir, 'load')
+async function launchCopy({ userDataDir, label, extraEnv }) {
+  const home = join(userDataDir, 'home')
+  mkdirSync(home, { recursive: true })
+  const args = ['--password-store=basic', '--use-mock-keychain', repoRoot]
+  if (process.platform === 'linux') {
+    args.unshift('--ozone-platform=headless')
+  }
+  const app = await electron.launch({
+    args,
+    env: {
+      ...process.env,
+      ...extraEnv,
+      HOME: home,
+      USERPROFILE: home,
+      ORCA_E2E_HOME_DIR: home,
+      ORCA_E2E_USER_DATA_DIR: userDataDir,
+      NODE_ENV: 'development'
+    }
+  })
+  const child = app.process()
+  let closing
+  async function shutdown() {
+    try {
+      await Promise.race([app.close(), sleep(30000, null, { ref: false })])
+    } finally {
+      if (child.exitCode === null && !child.signalCode) {
+        child.kill('SIGKILL')
+      }
+      await stopCopyDaemons(userDataDir)
+    }
+  }
+  const close = () => (closing ??= shutdown())
+  try {
+    const page = await waitForAppWindow(app, { label, userDataDir, outDir: dir, stderrTail: [] })
+    await page.setViewportSize({ width: bounds.width, height: bounds.height })
+    return { app, page, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+async function send(page, sessionId, text) {
+  const method = 'agentSession.send'
+  const fence = await page.evaluate(async (id) => {
+    const { result } = await window.api.runtime.call({
+      method: 'agentSession.history',
+      params: { sessionId: id, direction: 'tail', limit: 1 }
+    })
+    return result?.page?.fence ?? result?.fence
+  }, sessionId)
+  if (!Number.isFinite(fence)) {
+    throw new Error('Missing history fence')
+  }
+  // Keys are in canonical order for the mutation envelope.
+  const fields = {
+    body: { blocks: [{ kind: 'text', text }], kind: 'message', role: 'user' },
+    delivery: 'queue-if-active'
+  }
+  const payloadFingerprint = createHash('sha256')
+    .update(JSON.stringify({ fields, method, sessionId }))
+    .digest('hex')
+  const envelope = {
+    sessionId,
+    clientOperationId: randomUUID(),
+    expectedRuntimeFence: fence,
+    payloadFingerprint
+  }
+  const reply = await page.evaluate((request) => window.api.runtime.call(request), {
+    method,
+    params: { envelope, ...fields }
+  })
+  if (!reply.ok || reply.result?.ok === false) {
+    throw new Error('Turn refused')
+  }
+}
+
+async function stream() {
+  const userDataDir = join(runDir, 'user-data')
+  copyProfile(seedDir, userDataDir)
+  const stub = writeClaudeStub(join(runDir, 'stub'), repoRoot)
+  const { page, close } = await launchCopy({ userDataDir, label: 'stream' })
+  try {
+    await pointClaudeAtStub(page, stub.command)
+    const { sessions } = await createChatBurst(page, 1, 0, 'long-reply 1')
+    const session = sessions[0]
+    if (!session || !(await showChat(page, session, 30000))) {
+      throw new Error('Chat did not mount')
+    }
+    const { sessionId } = session
+    for (let turn = 1; turn <= 100; turn++) {
+      if (turn > 1) {
+        await send(page, sessionId, `long-reply ${turn}`)
+      }
+      await sleep(1000)
+      const deadline = Date.now() + 30000
+      while (!(await idleLiveChatCount(page, [sessionId])).done) {
+        if (Date.now() > deadline) {
+          throw new Error('History turn incomplete')
+        }
+      }
+    }
+    await send(page, sessionId, 'stream-load')
+    const samples = []
+    const start = Date.now()
+    while (Date.now() - start < 300000) {
+      const heap = await page.evaluate(() => performance.memory?.usedJSHeapSize)
+      samples.push({ at: Date.now(), heap })
+      await sleep(5000)
+    }
+    return {
+      samples,
+      historyTurns: 100,
+      attachments: 0,
+      incomplete: ['verify delivered stream rate and history count against provider receipts']
+    }
+  } finally {
+    await close()
+  }
+}
+
+if (scene.startsWith('park')) {
+  save(join(dir, 'raw.json'), await parking(dir, launchCopy))
+} else {
+  const receipt = await buildSyntheticFleetSeed({
+    seedDir,
+    workDir: join(dir, 'init'),
+    corpusDir: join(dir, 'corpus'),
+    builtBy: sha,
+    launch: (userDataDir) => launchCopy({ userDataDir, label: 'seed' })
+  })
+  save(join(dir, 'receipt.json'), receipt)
+  const args = {
+    launchCopy,
+    arm: 'new',
+    sha,
+    buildDir: repoRoot,
+    seedDir,
+    runDir,
+    outDir: dir,
+    repoRoot,
+    options: { settleMs: 15000, chatSettleMs: 15000, soakHours: 1 }
+  }
+  const run = { chat: chatMemoryOnce, soak: appMemorySoakOnce, stream }[scene]
+  save(join(dir, 'raw.json'), await run(args))
+}
