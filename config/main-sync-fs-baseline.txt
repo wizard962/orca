@@ -339,7 +339,7 @@
 8 src/main/persistence/profile-state/recovery/profile-state-recovery-copy.ts
 1 src/main/persistence/profile-state/recovery/profile-state-recovery-required.ts
 2 src/main/persistence/profile-state/recovery/profile-state-section-repair.ts
-5 src/main/persistence/profile-state/startup/profile-state-authority-bootstrap.ts
+4 src/main/persistence/profile-state/startup/profile-state-authority-bootstrap.ts
 4 src/main/persistence/profile-state/startup/profile-state-migration.ts
 1 src/main/persistence/profile-state/startup/profile-state-startup-recovery-dialog.ts
 1 src/main/persistence/profile-state/writer/profile-state-writer-worker-path.ts

@@ -10,8 +10,13 @@ Orca 本地 Markdown 知识库插件。自带运行代码和 YAML 解析器，�
 
 ```json
 [
-  {"id":"notes","root":"/Users/me/notes","agent":"codex","worktree":"path:/Users/me/notes"},
-  {"id":"archive","root":"/Users/me/archive"}
+  {
+    "id": "notes",
+    "root": "/Users/me/notes",
+    "agent": "codex",
+    "worktree": "path:/Users/me/notes"
+  },
+  { "id": "archive", "root": "/Users/me/archive" }
 ]
 ```
 
@@ -28,13 +33,13 @@ Orca 本地 Markdown 知识库插件。自带运行代码和 YAML 解析器，�
 
 每次调用都必须携带已登记的 `libraryId`。库 ID 负责路由，拥有此 MCP 的会话可查询所有已登记库，不能据此隔离互不信任的用户。
 
-| 工具 | 参数与用途 |
-| --- | --- |
-| kb_status | 最近扫描计数、运行状态与错误 |
-| kb_list_available_tags | 活跃标签及页数 |
-| kb_filter_by_tags | 可选字符串数组 all、any、none，三个条件同时成立 |
-| kb_read_page | 按 id 读活跃页。加工时可传 source_path 和 token 读本批原文 |
-| kb_write_page | 仅本批 token，传 source、source_path、source_hash、path、title、summary、tags、body，更新须带 id |
+| 工具                   | 参数与用途                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| kb_status              | 最近扫描计数、运行状态与错误                                                                     |
+| kb_list_available_tags | 活跃标签及页数                                                                                   |
+| kb_filter_by_tags      | 可选字符串数组 all、any、none，三个条件同时成立                                                  |
+| kb_read_page           | 按 id 读活跃页。加工时可传 source_path 和 token 读本批原文                                       |
+| kb_write_page          | 仅本批 token，传 source、source_path、source_hash、path、title、summary、tags、body，更新须带 id |
 
 Worker 在 `127.0.0.1` 上由系统分配端口，将端口、随机密钥和进程号原子写入 `~/.vetta-wiki/endpoint.json`。POSIX 上目录为 `0700`、文件为 `0600`，已有目录若权限过宽会拒绝启动。Windows 使用用户目录的访问控制。私有目录内的独占锁保证同一用户只启动一个写入者，正常停用时删除端点文件和锁。进程异常退出后，下次启动会检查锁的进程号并回收失效锁。
 
@@ -46,4 +51,4 @@ Worker 在 `127.0.0.1` 上由系统分配端口，将端口、随机密钥和进
 
 在插件目录内运行 `ORCA_BACKGROUND_LAUNCH=1 node --test knowledge.test.mjs`，或使用 `orca plugin test . --json` 与 `orca plugin check . --json`。测试只使用临时库和假 AgentRunner。
 
-核心迁移自 Open Vetta runtime-knowledge 0.55.3，见 NOTICE 和 LICENSE。vendor/yaml.mjs 是 yaml 2.8.3 的浏览器 ESM 包，使用 esbuild 0.28.2 从 `export {parse,stringify} from 'yaml'` 以 `--bundle --format=esm --minify --platform=browser` 生成。
+核心迁移自 Open Vetta runtime-knowledge 0.55.3，见 NOTICE 和 LICENSE。dist/yaml.mjs 是 yaml 2.8.3 的浏览器 ESM 包，在 `plugins/` 目录运行 `npm ci` 和 `npm run build` 可重新生成。

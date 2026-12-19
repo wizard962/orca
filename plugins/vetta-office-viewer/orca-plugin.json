@@ -15,7 +15,7 @@
         "id": "office",
         "title": "Vetta Office",
         "extensions": [".docx", ".pptx", ".xlsx", ".xls", ".xlsm", ".xlsb", ".ods"],
-        "entry": "index.html",
+        "entry": "dist/index.html",
         "priority": "default",
         "frame": "isolated",
         "contentKind": "bytes"
@@ -24,7 +24,7 @@
         "id": "pdf",
         "title": "Vetta PDF",
         "extensions": [".pdf"],
-        "entry": "index.html",
+        "entry": "dist/index.html",
         "priority": "option",
         "frame": "isolated",
         "contentKind": "bytes"

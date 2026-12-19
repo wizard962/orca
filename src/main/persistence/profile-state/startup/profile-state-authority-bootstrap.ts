@@ -71,9 +71,6 @@ export function bootstrapProfileStateAuthority(
   if (classification === 'json-only' || classification === 'neither') {
     assertProfileStateCanInitialize(options)
   }
-  if (classification === 'json-only') {
-    return migrateJsonOnlyProfile(options)
-  }
   if (classification === 'neither') {
     mkdirSync(dirname(options.databaseFile), { recursive: true })
     createEmptyProfileStateDatabase(options)
@@ -83,15 +80,25 @@ export function bootstrapProfileStateAuthority(
     )
   }
 
-  const authority = new ProfileStateSqliteAuthority(options.databaseFile, options.profileId, {
-    verifyBootstrapReadIntegrity: options.verifyBootstrapReadIntegrity
-  })
+  let authority: ProfileStateSqliteAuthority | undefined
   try {
     const started = performance.now()
+    let legacyJson: string | undefined
+    if (classification === 'json-only' || classification === 'both') {
+      const encoding = isStartupDiagnosticsEnabled() ? null : 'utf8'
+      const contents = readFileSync(options.dataFile, { encoding })
+      legacyJson = typeof contents === 'string' ? contents : decodeLegacyJson(contents, started)
+      if (classification === 'json-only') {
+        return migrateJsonOnlyProfile(options, legacyJson)
+      }
+    }
+    authority = new ProfileStateSqliteAuthority(options.databaseFile, options.profileId, {
+      verifyBootstrapReadIntegrity: options.verifyBootstrapReadIntegrity
+    })
     const initialState =
-      classification === 'both'
-        ? authority.readAcceptedState(readLegacyJson(options.dataFile))
-        : authority.readInitialState()
+      legacyJson === undefined
+        ? authority.readInitialState()
+        : authority.readAcceptedState(legacyJson)
     logStartupMilestone('persistence-authority-read-done', {
       durationMs: performance.now() - started
     })
@@ -106,8 +113,9 @@ export function bootstrapProfileStateAuthority(
     }
     return { classification, authority, initialState, migrated: false }
   } catch (error) {
-    authority.close()
+    authority?.close()
     if (
+      classification === 'json-only' ||
       error instanceof ProfileStateAuthorityBootstrapError ||
       isNonCorruptProfileStateOpenError(error)
     ) {
@@ -166,12 +174,7 @@ function createEmptyProfileStateDatabase({
   }
 }
 
-function readLegacyJson(dataFile: string): string {
-  if (!isStartupDiagnosticsEnabled()) {
-    return readFileSync(dataFile, 'utf8')
-  }
-  const started = performance.now()
-  const bytes = readFileSync(dataFile)
+function decodeLegacyJson(bytes: Buffer, started: number): string {
   const read = performance.now()
   const json = bytes.toString('utf8')
   logStartupMilestone('persistence-read-done', {
@@ -183,9 +186,9 @@ function readLegacyJson(dataFile: string): string {
 }
 
 function migrateJsonOnlyProfile(
-  options: ProfileStateAuthorityBootstrapOptions
+  options: ProfileStateAuthorityBootstrapOptions,
+  rawJson: string
 ): ProfileStateAuthorityBootstrapResult {
-  const rawJson = readLegacyJson(options.dataFile)
   const { prepared, unboundPaneAliases } = prepareLegacyProfileState(options.dataFile, rawJson)
   const migrated = migrateProfileStateToSqlite({
     ...options,

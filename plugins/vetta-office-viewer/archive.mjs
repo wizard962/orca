@@ -6,13 +6,19 @@ export const limits = {
   maxTotalUncompressedBytes: 256 * MiB
 }
 export function format(type) {
-  if (['docx', 'pptx', 'pdf'].includes(type)) return type
-  if (['xlsx', 'xls', 'xlsm', 'xlsb', 'ods'].includes(type)) return 'sheet'
-  throw Error('Unsupported Office format.')
+  if (['docx', 'pptx', 'pdf'].includes(type)) {
+    return type
+  }
+  if (['xlsx', 'xls', 'xlsm', 'xlsb', 'ods'].includes(type)) {
+    return 'sheet'
+  }
+  throw new Error('Unsupported Office format.')
 }
 
 function check(valid) {
-  if (!valid) throw Error('Invalid Office archive.')
+  if (!valid) {
+    throw new Error('Invalid Office archive.')
+  }
 }
 
 function directory(view) {
@@ -28,8 +34,9 @@ function directory(view) {
   while (
     end >= Math.max(0, last - 65535) &&
     (u32(end) !== 0x06054b50 || end + u16(end + 20) !== last)
-  )
+  ) {
     end--
+  }
   check(end >= Math.max(0, last - 65535) && !u32(end + 4) && u16(end + 8) === u16(end + 10))
   let count = u16(end + 10),
     size = u32(end + 12),
@@ -64,7 +71,9 @@ function entryLocation(dir, pos, extra, end) {
     check(next <= end)
     if (tag === 1) {
       let cursor = extra + 4
-      if (u32(pos + 24) === 0xffffffff) cursor += 8
+      if (u32(pos + 24) === 0xffffffff) {
+        cursor += 8
+      }
       if (length === 0xffffffff) {
         length = u64(cursor)
         cursor += 8
@@ -76,19 +85,23 @@ function entryLocation(dir, pos, extra, end) {
       if (disk === 0xffff) {
         check(u32(cursor) === 0)
         cursor += 4
-      } else check(disk === 0)
+      } else {
+        check(disk === 0)
+      }
       check(cursor <= next)
       return { length, offset }
     }
     extra = next
   }
-  throw Error('Missing ZIP64 entry metadata.')
+  throw new Error('Missing ZIP64 entry metadata.')
 }
 
 function entries(input, policy) {
   const dir = directory(new DataView(input.buffer, input.byteOffset, input.byteLength))
   const { u16, u32, start, end, count } = dir
-  if (count > policy.maxEntries) throw Error('Too many archive entries.')
+  if (count > policy.maxEntries) {
+    throw new Error('Too many archive entries.')
+  }
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const files = new Map()
   let pos = start
@@ -109,8 +122,9 @@ function entries(input, policy) {
         .split('/')
         .some((part) => !part || part === '.' || part === '..' || part in Object.prototype) ||
       files.has(name)
-    )
-      throw Error('Invalid archive path.')
+    ) {
+      throw new Error('Invalid archive path.')
+    }
     const { offset, length } = entryLocation(dir, pos, nameEnd, extraEnd)
     check(
       offset + 30 <= start &&
@@ -139,8 +153,12 @@ export function boundedArchive(bytes, policy = limits) {
     function accept(chunk) {
       size += chunk.length
       total += chunk.length
-      if (size > policy.maxEntryUncompressedBytes) throw Error('Archive entry too large.')
-      if (total > policy.maxTotalUncompressedBytes) throw Error('Expanded archive too large.')
+      if (size > policy.maxEntryUncompressedBytes) {
+        throw new Error('Archive entry too large.')
+      }
+      if (total > policy.maxTotalUncompressedBytes) {
+        throw new Error('Expanded archive too large.')
+      }
       chunks.push(chunk)
     }
     if (method === 0) {

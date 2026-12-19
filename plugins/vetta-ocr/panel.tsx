@@ -25,8 +25,11 @@ async function request(name, data) {
   set(error, '')
   try {
     const result = await plugin.request(name, data)
-    if (name === 'ocr.files') set(files, result)
-    else set(job, result)
+    if (name === 'ocr.files') {
+      set(files, result)
+    } else {
+      set(job, result)
+    }
   } catch (err) {
     set(error, String(err))
   }

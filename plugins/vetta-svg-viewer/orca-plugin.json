@@ -15,7 +15,7 @@
         "id": "svg",
         "title": "Vetta SVG",
         "extensions": [".svg"],
-        "entry": "index.html",
+        "entry": "dist/index.html",
         "priority": "option",
         "frame": "isolated",
         "contentKind": "text"

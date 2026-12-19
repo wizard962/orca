@@ -7,7 +7,9 @@ watch(({ content: { text } }, signal) => {
     toggle.ariaPressed = String(!source.hidden)
     main.classList.toggle('center', source.hidden)
     main.classList.toggle('grid', source.hidden && grid.ariaPressed === 'true')
-    if (img) img.hidden = !source.hidden
+    if (img) {
+      img.hidden = !source.hidden
+    }
   })
   const grid = button('Checkerboard', () => {
     grid.ariaPressed = String(grid.ariaPressed !== 'true')
@@ -17,5 +19,5 @@ watch(({ content: { text } }, signal) => {
   main.append(source)
   grid.click()
   let img
-  img = imageView('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sanitize(text)), signal)
+  img = imageView(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sanitize(text))}`, signal)
 })

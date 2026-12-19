@@ -53,7 +53,9 @@ test('decode errors revoke the live Blob immediately, before the next document o
       assert.ok(resolveObjectURL(url))
       target.dispatchEvent(new window.Event('error'))
       assert.equal(resolveObjectURL(url), undefined)
-      if (target instanceof HTMLMediaElement) assert.equal(target.hasAttribute('src'), false)
+      if (target instanceof HTMLMediaElement) {
+        assert.equal(target.hasAttribute('src'), false)
+      }
     }
   } finally {
     window.dispatchEvent(new window.Event('pagehide'))

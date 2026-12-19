@@ -5,6 +5,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
 
+const loadPreviewReader = () =>
+  import('@/components/editor/external-changes/reload-from-disk/editor-reload-tab-state')
+
 export function Preview({ worktreeId }: { worktreeId: string }) {
   const t = useTranslate()
   const files = useAppStoreKey(
@@ -33,7 +36,7 @@ export function Preview({ worktreeId }: { worktreeId: string }) {
         setPreview({ id: file.id, content: t('workbench.noPreview', 'Preview unavailable') })
       }
     }
-    void import('@/components/editor/external-changes/reload-from-disk/editor-reload-tab-state')
+    void loadPreviewReader()
       .then(async ({ readDisk, stillSameTab }) => {
         if (!live) {
           return

@@ -1,5 +1,5 @@
 // Adapted from Open Vetta runtime-knowledge (Apache-2.0). See NOTICE.
-import { parse, stringify } from '../vendor/yaml.mjs'
+import { parse, stringify } from '../dist/yaml.mjs'
 import { WIKI_FRONTMATTER_FIELDS } from './types.mjs'
 const FIELD_SET = new Set(WIKI_FRONTMATTER_FIELDS)
 class WikiFrontmatterError extends Error {

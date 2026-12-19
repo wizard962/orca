@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
 import { PluginWorkerManager } from './plugin-worker-manager'
 import type { PluginWorkerFactory } from './worker-supervision/plugin-worker-startup'
@@ -72,6 +72,14 @@ function idleManager(workerFactory: PluginWorkerFactory) {
 }
 
 describe('worker idle supervision', () => {
+  const now = 1_700_000_000_000
+  beforeEach(() => {
+    vi.useFakeTimers({ now, toFake: ['Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('only shortens the window for opted-in command workers and excludes sleep and active calls', async () => {
     let busy = 1
     const manager = idleManager(async ({ pluginId }) => ({
@@ -89,7 +97,7 @@ describe('worker idle supervision', () => {
           : {})
       })
     }
-    const wake = Date.now() + 600_000
+    const wake = now + 600_000
     manager.reapIdle(wake)
     manager.reapIdle(wake + 120_000)
     expect(manager.diagnostics('command', wake + 120_000)?.idleMs).toBe(120_000)
@@ -120,7 +128,6 @@ describe('worker idle supervision', () => {
     )
     const command = { ...spec, commandOnly: true }
     await manager.ensureActive(command)
-    const now = Date.now()
     manager.reapIdle(now + 60_000)
     manager.reapIdle(now + 121_000)
     const first = manager.ensureActive(command)
@@ -148,7 +155,6 @@ describe('worker idle supervision', () => {
     }))
     const command = { ...spec, commandOnly: true }
     await manager.ensureActive(command)
-    const now = Date.now()
     manager.reapIdle(now + 60_000)
     manager.reapIdle(now + 121_000)
     const next = manager.ensureActive(command, {

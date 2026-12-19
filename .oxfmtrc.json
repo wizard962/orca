@@ -16,6 +16,8 @@
     "resources/plugins/declarative/*.mjs",
     "resources/plugins/declarative/orca.d.ts",
     "examples/plugins/*/dist/**",
+    "plugins/vetta-*-viewer/dist/**",
+    "plugins/vetta-wiki/dist/yaml.mjs",
     "docs/schemas/plugins/**/*.schema.json",
     "docs/reference/plugin-manifest.md",
     "docs/reference/plugin-catalog.md",

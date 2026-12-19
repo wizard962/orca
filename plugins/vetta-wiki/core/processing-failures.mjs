@@ -10,12 +10,16 @@ function attemptedFiles(diff) {
 function quarantinedPaths(failures, currentRaws) {
   const set = new Set()
   for (const [path, entry] of Object.entries(failures.entries)) {
-    if (entry.quarantined && currentRaws.get(path) === entry.source_hash) set.add(path)
+    if (entry.quarantined && currentRaws.get(path) === entry.source_hash) {
+      set.add(path)
+    }
   }
   return set
 }
 function applyQuarantine(diff, quarantined) {
-  if (quarantined.size === 0) return diff
+  if (quarantined.size === 0) {
+    return diff
+  }
   return {
     added: diff.added.filter((a) => !quarantined.has(a.raw.source_path)),
     changed: diff.changed.filter((c) => !quarantined.has(c.source_path)),
@@ -52,14 +56,20 @@ function reconcileFailures(input) {
   }
   for (const [path, entry] of Object.entries(entries)) {
     const cur = currentRaws.get(path)
-    if (cur === void 0 || cur !== entry.source_hash) delete entries[path]
+    if (cur === void 0 || cur !== entry.source_hash) {
+      delete entries[path]
+    }
   }
   return { version: 1, entries }
 }
 function clearFailures(failures, paths) {
-  if (!paths) return { version: 1, entries: {} }
+  if (!paths) {
+    return { version: 1, entries: {} }
+  }
   const entries = { ...failures.entries }
-  for (const path of paths) delete entries[path]
+  for (const path of paths) {
+    delete entries[path]
+  }
   return { version: 1, entries }
 }
 export {

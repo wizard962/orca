@@ -37,11 +37,11 @@ export function verify(url) {
     assert.deepEqual(raw.capabilities, [])
     for (const editor of raw.contributes.customEditors) {
       assert.equal(editor.frame, 'isolated')
-      assert.equal(editor.entry, 'index.html')
+      assert.equal(editor.entry, 'dist/index.html')
     }
   })
   test('checked-in entry and offline bundle match the source', async () => {
-    const html = await read('index.html')
+    const html = await read('dist/index.html')
     assert.match(html, /<script type="module" src="\.\/bundle.js"><\/script>/)
     assert.ok(html.includes(await read('../frame.css')))
     const { outputFiles } = await build({
@@ -54,13 +54,14 @@ export function verify(url) {
       target: 'chrome130',
       write: false
     })
-    assert.ok(outputFiles[0].text === (await read('bundle.js')), 'Rebuild bundle.js')
+    assert.ok(outputFiles[0].text === (await read('dist/bundle.js')), 'Rebuild bundle.js')
     if (dir.pathname.endsWith('/vetta-office-viewer/')) {
-      const assets = unzipSync(await readFile(new URL('pdf-assets.bin', dir)))
-      for (const name of ['UniGB-UTF16-H.bcmap', 'FoxitSerif.pfb', 'openjpeg.wasm'])
+      const assets = unzipSync(await readFile(new URL('dist/pdf-assets.bin', dir)))
+      for (const name of ['UniGB-UTF16-H.bcmap', 'FoxitSerif.pfb', 'openjpeg.wasm']) {
         assert.ok(assets[name]?.length)
+      }
       assert.ok(
-        (await read('pdf.worker.js')) ===
+        (await read('dist/pdf.worker.js')) ===
           (await read('../node_modules/pdfjs-dist/build/pdf.worker.min.mjs'))
       )
     }

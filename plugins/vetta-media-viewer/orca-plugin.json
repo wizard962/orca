@@ -35,7 +35,7 @@
           ".mkv",
           ".avi"
         ],
-        "entry": "index.html",
+        "entry": "dist/index.html",
         "priority": "option",
         "frame": "isolated",
         "contentKind": "bytes"

@@ -1,1 +1,4 @@
 !package-lock.json
+# Installed plugins ship their offline assets.
+!vetta-*-viewer/dist/
+!vetta-wiki/dist/

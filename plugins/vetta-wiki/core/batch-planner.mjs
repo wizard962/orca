@@ -26,9 +26,15 @@ export function planProcessingBatches(diff, sizes, options) {
     if (cur && curFiles >= 1 && (curFiles + 1 > maxFiles || curBytes + item.size > maxBytes)) {
       cur = null
     }
-    if (!cur) cur = startBatch()
-    if (item.added) cur.added.push(item.added)
-    if (item.changed) cur.changed.push(item.changed)
+    if (!cur) {
+      cur = startBatch()
+    }
+    if (item.added) {
+      cur.added.push(item.added)
+    }
+    if (item.changed) {
+      cur.changed.push(item.changed)
+    }
     curFiles += 1
     curBytes += item.size
   }

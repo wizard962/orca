@@ -28,27 +28,36 @@ export function segments(path) {
         (s) =>
           !s ||
           s.startsWith('.') ||
-          /[. ]$|[<>:"\\|?*\x00-\x1f]|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s)
+          Array.from(s).some((char) => char.charCodeAt(0) < 32) ||
+          /[. ]$|[<>:"\\|?*]|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s)
       )
-  )
-    throw Error('Unsafe relative path')
+  ) {
+    throw new Error('Unsafe relative path')
+  }
   return path.split('/')
 }
 async function info(file) {
   try {
     return await lstat(file)
   } catch (e) {
-    if (e.code !== 'ENOENT') throw e
+    if (e.code !== 'ENOENT') {
+      throw e
+    }
   }
 }
 export async function directory(root, parts = [], create = false) {
-  if (!isAbsolute(root) || (await realpath(root)) !== root) throw Error('Library root changed')
+  if (!isAbsolute(root) || (await realpath(root)) !== root) {
+    throw new Error('Library root changed')
+  }
   let dir = root
   for (const part of parts) {
     dir = join(dir, part)
-    if (create && !(await info(dir))) await mkdir(dir)
-    if (!(await lstat(dir)).isDirectory() || (await realpath(dir)) !== dir)
-      throw Error('Unsafe directory or symlink')
+    if (create && !(await info(dir))) {
+      await mkdir(dir)
+    }
+    if (!(await lstat(dir)).isDirectory() || (await realpath(dir)) !== dir) {
+      throw new Error('Unsafe directory or symlink')
+    }
   }
   return dir
 }
@@ -57,16 +66,21 @@ export async function filePath(root, path, create = false) {
     name = parts.pop()
   const file = join(await directory(root, parts, create), name)
   const st = await info(file)
-  if (st && (!st.isFile() || st.nlink !== 1 || (await realpath(file)) !== file))
-    throw Error('Unsafe file or symlink')
+  if (st && (!st.isFile() || st.nlink !== 1 || (await realpath(file)) !== file)) {
+    throw new Error('Unsafe file or symlink')
+  }
   return file
 }
 export async function atomic(root, path, data, beforeCommit) {
   const target = await filePath(root, path, true)
-  if (!beforeCommit && (await info(target)) && (await readFile(target, 'utf8')) === data) return
-  const temp = join(dirname(target), '.' + randomUUID() + '.tmp')
+  if (!beforeCommit && (await info(target)) && (await readFile(target, 'utf8')) === data) {
+    return
+  }
+  const temp = join(dirname(target), `.${randomUUID()}.tmp`)
   await writeFile(temp, data, { flag: 'wx', mode: 0o600 }).catch(async (e) => {
-    if (e.code !== 'EEXIST') await unlink(temp).catch(() => {})
+    if (e.code !== 'EEXIST') {
+      await unlink(temp).catch(() => {})
+    }
     throw e
   })
   try {
@@ -81,28 +95,35 @@ export async function json(root, path, fallback) {
   const target = await filePath(root, path)
   return (await info(target)) ? JSON.parse(await readFile(target, 'utf8')) : fallback
 }
-export const save = (root, path, value) => atomic(root, path, JSON.stringify(value, null, 2) + '\n')
+export const save = (root, path, value) => atomic(root, path, `${JSON.stringify(value, null, 2)}\n`)
 async function* walk(root, base, parts = []) {
   const dir = await directory(root, [base, ...parts])
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (ignored(entry.name)) continue
+    if (ignored(entry.name)) {
+      continue
+    }
     const next = [...parts, entry.name]
-    if (entry.isDirectory()) yield* walk(root, base, next)
-    else if (entry.isFile() && (base === 'raws' ? parts.length > 0 : entry.name.endsWith('.md'))) {
+    if (entry.isDirectory()) {
+      yield* walk(root, base, next)
+    } else if (
+      entry.isFile() &&
+      (base === 'raws' ? parts.length > 0 : entry.name.endsWith('.md'))
+    ) {
       const path = next.join('/')
-      yield { path, bytes: await readFile(await filePath(root, base + '/' + path)) }
+      yield { path, bytes: await readFile(await filePath(root, `${base}/${path}`)) }
     }
   }
 }
 export async function scanRaws(root) {
   const raws = []
-  for await (const { path, bytes } of walk(root, 'raws'))
+  for await (const { path, bytes } of walk(root, 'raws')) {
     raws.push({
       source: path.split('/')[0],
       source_path: path,
       source_hash: hash(bytes),
       size: bytes.length
     })
+  }
   return raws.sort((a, b) => a.source_path.localeCompare(b.source_path))
 }
 export async function scanWiki(root) {
@@ -117,7 +138,9 @@ export async function scanWiki(root) {
       damaged.push(path)
       continue
     }
-    if (ids.has(parsed.frontmatter.id)) throw Error('Duplicate page id: ' + path)
+    if (ids.has(parsed.frontmatter.id)) {
+      throw new Error(`Duplicate page id: ${path}`)
+    }
     ids.add(parsed.frontmatter.id)
     pages.push({ ...parsed, path, revision: hash(bytes) })
   }
@@ -129,13 +152,17 @@ export async function rebuild(root, pages) {
   await atomic(root, 'indexes/INDEX.md', buildIndexMap(pages))
 }
 export async function verifyPage(root, page) {
-  const file = await filePath(root, 'wiki/' + page.path)
-  if (hash(await readFile(file)) !== page.revision) throw Error('Page changed during processing')
+  const file = await filePath(root, `wiki/${page.path}`)
+  if (hash(await readFile(file)) !== page.revision) {
+    throw new Error('Page changed during processing')
+  }
   return file
 }
 export async function verifyRaw(root, item) {
-  const bytes = await readFile(await filePath(root, 'raws/' + item.source_path))
-  if (hash(bytes) !== item.source_hash) throw Error('Source changed during processing')
+  const bytes = await readFile(await filePath(root, `raws/${item.source_path}`))
+  if (hash(bytes) !== item.source_hash) {
+    throw new Error('Source changed during processing')
+  }
   return bytes
 }
 export async function writePage(root, req, expectedRevision) {
@@ -151,8 +178,9 @@ export async function writePage(root, req, expectedRevision) {
     !req.tags.every((t) => typeof t === 'string') ||
     req.tags.length > 5 ||
     typeof req.body !== 'string'
-  )
-    throw Error('Invalid page')
+  ) {
+    throw new Error('Invalid page')
+  }
   const { pages } = await scanWiki(root)
   const previous = pages.find(
     (p) => p.frontmatter.source_path === req.source_path && !p.frontmatter.orphaned_at
@@ -163,8 +191,9 @@ export async function writePage(root, req, expectedRevision) {
     (previous &&
       previous !== existing &&
       (existing || previous.frontmatter.source_hash !== req.source_hash))
-  )
-    throw Error('Source/id conflict')
+  ) {
+    throw new Error('Source/id conflict')
+  }
   const bySource = pages.find(
     (p) =>
       p.frontmatter.source_path === req.source_path &&
@@ -178,13 +207,17 @@ export async function writePage(root, req, expectedRevision) {
     randomUUID
   )
   const old = existing ?? bySource
-  if (expectedRevision && old?.revision !== expectedRevision)
-    throw Error('Page edited since batch started')
+  if (expectedRevision && old?.revision !== expectedRevision) {
+    throw new Error('Page edited since batch started')
+  }
   const path = old?.path ?? req.path
-  await atomic(root, 'wiki/' + path, serializeWikiPage(frontmatter, req.body), async () => {
+  await atomic(root, `wiki/${path}`, serializeWikiPage(frontmatter, req.body), async () => {
     await verifyRaw(root, req)
-    if (old) await verifyPage(root, old)
-    else if (await info(await filePath(root, 'wiki/' + path))) throw Error('Page path occupied')
+    if (old) {
+      await verifyPage(root, old)
+    } else if (await info(await filePath(root, `wiki/${path}`))) {
+      throw new Error('Page path occupied')
+    }
   })
   return { action, id: frontmatter.id, path }
 }

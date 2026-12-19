@@ -9,32 +9,41 @@ async function privateDirectory(dir) {
     !st.isDirectory() ||
     (process.platform !== 'win32' && (st.uid !== process.getuid() || (st.mode & 0o077) !== 0))
   ) {
-    throw Error('Vetta Wiki requires a private, user-owned directory: ' + dir)
+    throw new Error(`Vetta Wiki requires a private, user-owned directory: ${dir}`)
   }
 }
 
 async function removeOwner(lock, owner) {
   // The unique filename prevents a competing reclaimer from removing a new owner's marker.
-  if (owner) await unlink(join(lock, owner))
+  if (owner) {
+    await unlink(join(lock, owner))
+  }
   await rmdir(lock).catch((e) => {
-    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code)) throw e
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code)) {
+      throw e
+    }
   })
 }
 
 async function reclaim(lock) {
   const st = await lstat(lock)
-  if (!st.isDirectory()) throw Error('Invalid Wiki worker lock')
+  if (!st.isDirectory()) {
+    throw new Error('Invalid Wiki worker lock')
+  }
   const names = await readdir(lock)
   const owner = names[0]
   if (owner) {
     const pid = Number(/^(\d+)-[a-f0-9-]+$/.exec(owner)?.[1])
-    if (names.length !== 1 || !Number.isSafeInteger(pid) || pid <= 0)
-      throw Error('Invalid Wiki worker lock')
+    if (names.length !== 1 || !Number.isSafeInteger(pid) || pid <= 0) {
+      throw new Error('Invalid Wiki worker lock')
+    }
     try {
       process.kill(pid, 0)
-      throw Error('Wiki worker already running')
+      throw new Error('Wiki worker already running')
     } catch (e) {
-      if (e.code !== 'ESRCH') throw e
+      if (e.code !== 'ESRCH') {
+        throw e
+      }
     }
   }
   await removeOwner(lock, owner)
@@ -45,14 +54,16 @@ export async function acquireEndpoint(home) {
   await privateDirectory(dir)
   const lock = join(dir, 'writer.lock')
   const staging = await mkdtemp(join(dir, 'writer-'))
-  const owner = process.pid + '-' + randomUUID()
+  const owner = `${process.pid}-${randomUUID()}`
   try {
     await writeFile(join(staging, owner), '', { mode: 0o600, flag: 'wx' })
     // Publish a non-empty directory in one operation. A live lock cannot be replaced.
     try {
       await rename(staging, lock)
     } catch (e) {
-      if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(e.code)) throw e
+      if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(e.code)) {
+        throw e
+      }
       await reclaim(lock)
       await rename(staging, lock)
     }
@@ -63,7 +74,7 @@ export async function acquireEndpoint(home) {
   const endpoint = join(dir, 'endpoint.json')
   return {
     async publish(port, key) {
-      const temp = join(dir, owner + '.tmp')
+      const temp = join(dir, `${owner}.tmp`)
       try {
         await writeFile(temp, JSON.stringify({ port, key, pid: process.pid }), {
           mode: 0o600,
@@ -77,7 +88,9 @@ export async function acquireEndpoint(home) {
     async release() {
       try {
         await unlink(endpoint).catch((e) => {
-          if (e.code !== 'ENOENT') throw e
+          if (e.code !== 'ENOENT') {
+            throw e
+          }
         })
       } finally {
         await removeOwner(lock, owner)

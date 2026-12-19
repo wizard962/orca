@@ -44,15 +44,15 @@ function ChatMenu({ entry, target }: { entry: Entry; target: OrcaChatDeleteTarge
       return
     }
     setBusy(true)
-    try {
-      if (await deleteChat(target)) {
-        for (const id of remainingDeletedChatTabs(useAppStore.getState(), entry)) {
-          appStoreActions.closeUnifiedTab(id)
+    await deleteChat(target)
+      .then((deleted) => {
+        if (deleted) {
+          for (const id of remainingDeletedChatTabs(useAppStore.getState(), entry)) {
+            appStoreActions.closeUnifiedTab(id)
+          }
         }
-      }
-    } finally {
-      setBusy(false)
-    }
+      })
+      .finally(() => setBusy(false))
   }
 
   return (

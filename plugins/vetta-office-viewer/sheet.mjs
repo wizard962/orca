@@ -7,10 +7,14 @@ export function spreadsheet(bytes, signal) {
     cellFormula: false,
     bookVBA: false
   })
-  if (!workbook.SheetNames.length) throw Error('This workbook contains no worksheets.')
+  if (!workbook.SheetNames.length) {
+    throw new Error('This workbook contains no worksheets.')
+  }
   const select = element('select')
   select.ariaLabel = 'Worksheet'
-  for (const name of workbook.SheetNames) select.append(element('option', name))
+  for (const name of workbook.SheetNames) {
+    select.append(element('option', name))
+  }
   bar.append(select)
   const observer = new ResizeObserver(() => main.onscroll?.())
   observer.observe(main)
@@ -24,8 +28,8 @@ export function spreadsheet(bytes, signal) {
       cols = Math.min(16384, range.e.c + 1) + 1
     const grid = element('div')
     grid.className = 'sheet'
-    grid.style.width = cols * width + 'px'
-    grid.style.height = rows * height + 'px'
+    grid.style.width = `${cols * width}px`
+    grid.style.height = `${rows * height}px`
     main.replaceChildren(grid)
     main.scrollTo(0, 0)
     function draw() {
@@ -34,7 +38,7 @@ export function spreadsheet(bytes, signal) {
       const endRow = Math.min(rows, top + Math.ceil(main.clientHeight / height) + 2)
       const endCol = Math.min(cols, left + Math.ceil(main.clientWidth / width) + 2)
       const cells = document.createDocumentFragment()
-      for (let r = top; r < endRow; r++)
+      for (let r = top; r < endRow; r++) {
         for (let c = left; c < endCol; c++) {
           const address = c ? utils.encode_col(c - 1) : ''
           const value = !r ? address : !c ? String(r) : utils.format_cell(sheet[address + r])
@@ -44,6 +48,7 @@ export function spreadsheet(bytes, signal) {
           cell.style.cssText = `top:${r * height}px;left:${c * width}px;width:${width}px;height:${height}px`
           cells.append(cell)
         }
+      }
       grid.replaceChildren(cells)
     }
     main.onscroll = draw

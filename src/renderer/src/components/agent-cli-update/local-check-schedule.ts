@@ -13,7 +13,7 @@ export function scheduleLocalCliChecks(run: () => void): () => void {
   let disposed = false
   let battery: { charging: boolean } | undefined
   // Paired browsers and some desktop platforms don't expose power state.
-  const power = navigator as Navigator & { getBattery?: () => Promise<{ charging: boolean }> }
+  const power: Navigator & { getBattery?: () => Promise<{ charging: boolean }> } = navigator
   void power
     .getBattery?.()
     .then((state) => {

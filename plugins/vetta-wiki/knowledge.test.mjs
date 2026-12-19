@@ -53,7 +53,7 @@ function page(source_path, body) {
     source_path,
     source: 'manual',
     source_hash: hash(body),
-    path: source_path + '.md',
+    path: `${source_path}.md`,
     tags: [' API ', '文档'],
     title: source_path,
     summary: '摘要',
@@ -109,8 +109,9 @@ test('unsafe parents, leaf symlinks, stale inputs and failed commits cannot repl
     'C:\\file.md',
     'link/out.md',
     'bad/../x.md'
-  ])
+  ]) {
     await assert.rejects(writePage(root, { ...req, path }))
+  }
   assert.deepEqual((await readdir(outside.root)).sort(), ['raws', 'wiki'])
   await symlink(outside.root, join(root, 'wiki/leaf.md'), 'junction')
   await assert.rejects(writePage(root, { ...req, path: 'leaf.md' }))
@@ -120,9 +121,9 @@ test('unsafe parents, leaf symlinks, stale inputs and failed commits cannot repl
   await raw('a', 'changed')
   await assert.rejects(writePage(root, { ...req, body: 'stale' }), /Source changed/)
   await assert.rejects(
-    atomic(root, 'wiki/' + req.path, 'partial', async () => {
+    atomic(root, `wiki/${req.path}`, 'partial', async () => {
       assert.equal(await readFile(target, 'utf8'), original)
-      throw Error('interrupted')
+      throw new Error('interrupted')
     }),
     /interrupted/
   )
@@ -136,11 +137,13 @@ test('three failed attempts quarantine only the unchanged source and retry reset
   lib.runner = {
     async start() {
       count++
-      throw Error('failed')
+      throw new Error('failed')
     }
   }
   await raw('a', 'a')
-  for (let i = 0; i < 4; i++) await lib.round()
+  for (let i = 0; i < 4; i++) {
+    await lib.round()
+  }
   assert.equal(count, 3)
   const entry = async () =>
     JSON.parse(await readFile(join(root, 'failures.json'))).entries['manual/a']
@@ -171,8 +174,9 @@ test('shared MCP routes by explicit library and rejects missing, foreign or repl
         })
       )
     ).result
-  for (const libraryId of [undefined, '../a', 'b'])
+  for (const libraryId of [undefined, '../a', 'b']) {
     assert.equal((await rpc('kb_read_page', { id: card.id, libraryId })).isError, true)
+  }
   assert.match(
     (await rpc('kb_read_page', { id: card.id, libraryId: 'a' })).content[0].text,
     /private/
@@ -184,8 +188,9 @@ test('shared MCP routes by explicit library and rejects missing, foreign or repl
     digest: hash('secret'),
     expires: Date.now() + 60000
   }
-  for (const libraryId of ['a', 'b'])
+  for (const libraryId of ['a', 'b']) {
     assert.equal((await rpc('kb_write_page', { ...req, libraryId, token: 'wrong' })).isError, true)
+  }
   const write = () => rpc('kb_write_page', { ...req, libraryId: 'b', token: 'secret' })
   const results = await Promise.all([write(), write()])
   assert.equal(results.filter((r) => r.isError).length, 1)
@@ -208,7 +213,7 @@ test('restart waits on saved receipt without launching a duplicate chat', async 
     },
     async wait() {
       lib.controller.abort()
-      throw Error('stopped')
+      throw new Error('stopped')
     }
   }
   await assert.rejects(lib.round(), { name: 'AbortError' })
@@ -235,7 +240,7 @@ test('an editor change while the agent is reading survives the stale batch', asy
   await lib.round()
   await raw('a', 'v2')
   const target = join(root, 'wiki/manual/a.md')
-  const edited = (await readFile(target, 'utf8')) + '\nLocal note\n'
+  const edited = `${await readFile(target, 'utf8')}\nLocal note\n`
   lib.runner.start = async (_, items, token) => {
     await writeFile(target, edited)
     await assert.rejects(
@@ -318,7 +323,7 @@ test(
     try {
       const { port, key } = await readEndpoint(root)
       const open = () => connect(port, '127.0.0.1')
-      for (const invalid of ['密'.repeat(43), 'x'.repeat(64) + '\n', 'short\n']) {
+      for (const invalid of ['密'.repeat(43), `${'x'.repeat(64)}\n`, 'short\n']) {
         const socket = open()
         const closed = once(socket, 'close')
         socket.resume()
@@ -335,10 +340,7 @@ test(
       }
       socket.write(key.slice(0, 8))
       socket.write(
-        key.slice(8) +
-          '\r\n' +
-          JSON.stringify(request) +
-          '\n{"jsonrpc":"2.0","id":2,"method":"ping"}\n'
+        `${key.slice(8)}\r\n${JSON.stringify(request)}\n{"jsonrpc":"2.0","id":2,"method":"ping"}\n`
       )
       assert.equal(JSON.parse((await lines.next()).value).id, 1)
       assert.equal(JSON.parse((await lines.next()).value).id, 2)
@@ -369,7 +371,7 @@ test('startup requests wait for registration and open the deepest canonical loca
       panels: { handle: (name, fn) => handlers.set(name, fn), post() {} },
       host: {
         async call(name, params) {
-          if (name === 'workspace.list')
+          if (name === 'workspace.list') {
             return {
               workspaces: [
                 { id: 'remote', hostId: 'ssh:elsewhere', path: join(root, 'wiki') },
@@ -377,6 +379,7 @@ test('startup requests wait for registration and open the deepest canonical loca
                 { id: 'folder', hostId: 'local', path: alias }
               ]
             }
+          }
           return params
         }
       }
@@ -388,8 +391,11 @@ test('startup requests wait for registration and open the deepest canonical loca
     assert.deepEqual(opened, { workspaceId: 'folder', path: 'wiki/manual/a.md' })
     assert.equal(scan.started, true)
   } finally {
-    if (previous === undefined) delete process.env[variable]
-    else process.env[variable] = previous
+    if (previous === undefined) {
+      delete process.env[variable]
+    } else {
+      process.env[variable] = previous
+    }
     await deactivate()
   }
 })

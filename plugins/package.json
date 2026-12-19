@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test --test-concurrency=2 vetta-*/viewer.test.mjs"
+    "test": "node --test --test-concurrency=2 vetta-media-viewer/viewer.test.mjs vetta-office-viewer/viewer.test.mjs vetta-svg-viewer/viewer.test.mjs vetta-ocr/tests/jobs.test.mjs vetta-wiki/knowledge.test.mjs"
   },
   "devDependencies": {
     "@aiden0z/pptx-renderer": "1.2.4",
@@ -15,6 +15,7 @@
     "oxfmt": "0.41.0",
     "pdfjs-dist": "5.4.624",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "yaml": "2.8.3",
     "zod": "4.6.7"
   }
 }

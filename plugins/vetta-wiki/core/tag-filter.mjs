@@ -9,9 +9,15 @@ function filterByTags(pages, query) {
   const result = []
   for (const page of pages) {
     const tagSet = new Set(page.tags)
-    if (all.length > 0 && !hasAll(tagSet, all)) continue
-    if (any.length > 0 && !hasAny(tagSet, any)) continue
-    if (none.length > 0 && !hasNone(tagSet, none)) continue
+    if (all.length > 0 && !hasAll(tagSet, all)) {
+      continue
+    }
+    if (any.length > 0 && !hasAny(tagSet, any)) {
+      continue
+    }
+    if (none.length > 0 && !hasNone(tagSet, none)) {
+      continue
+    }
     result.push(page.id)
   }
   return result

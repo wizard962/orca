@@ -18,16 +18,19 @@ export function ChatPortal({
   outlet: HTMLElement | null
   children: ReactNode
 }) {
-  const [container] = useState(() => document.createElement('div'))
+  const [container] = useState(() => {
+    const container = document.createElement('div')
+    // An extra containing block would put the sibling group anchor out of scope.
+    container.className = shouldUseCssAnchorPositioning()
+      ? 'contents'
+      : 'absolute inset-0 pointer-events-none'
+    return container
+  })
   const home = useCallback(
     (node: HTMLDivElement | null) => {
       if (!node) {
         return
       }
-      // An extra containing block would put the sibling group anchor out of scope.
-      container.className = shouldUseCssAnchorPositioning()
-        ? 'contents'
-        : 'absolute inset-0 pointer-events-none'
       const parent = outlet ?? node
       parent.appendChild(container)
       return () => container.remove()

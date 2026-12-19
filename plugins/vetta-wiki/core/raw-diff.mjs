@@ -20,7 +20,9 @@ function diffRaws(prior, current) {
   const diff = { added: [], moved: [], changed: [], deleted: [] }
   const findPrior = (predicate) => {
     for (const p of remainingPrior.values()) {
-      if (predicate(p)) return p
+      if (predicate(p)) {
+        return p
+      }
     }
     return void 0
   }
@@ -34,7 +36,9 @@ function diffRaws(prior, current) {
     }
   })
   current.forEach((c, i) => {
-    if (matchedCurrent.has(i)) return
+    if (matchedCurrent.has(i)) {
+      return
+    }
     const p = findPrior((p2) => p2.source_hash === c.source_hash)
     if (p) {
       remainingPrior.delete(p.id)
@@ -50,7 +54,9 @@ function diffRaws(prior, current) {
     }
   })
   current.forEach((c, i) => {
-    if (matchedCurrent.has(i)) return
+    if (matchedCurrent.has(i)) {
+      return
+    }
     const p = findPrior((p2) => p2.source_path === c.source_path)
     if (p) {
       remainingPrior.delete(p.id)
@@ -66,7 +72,9 @@ function diffRaws(prior, current) {
     }
   })
   current.forEach((c, i) => {
-    if (matchedCurrent.has(i)) return
+    if (matchedCurrent.has(i)) {
+      return
+    }
     diff.added.push({ type: 'added', raw: c })
   })
   for (const p of remainingPrior.values()) {

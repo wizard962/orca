@@ -13,7 +13,7 @@ Adapted from Open Vetta packages/runtime-knowledge 0.55.3 for Orca.
 Modified domain modules and batch planner (JavaScript conversion, validation,
 normalization and failure accounting), replaced storage, query and scheduling.
 
-Bundled yaml 2.8.3 (vendor/yaml.mjs)
+Bundled yaml 2.8.3 (dist/yaml.mjs)
 Copyright Eemeli Aro <eemeli@gmail.com>
 
 Permission to use, copy, modify, and/or distribute this software for any purpose

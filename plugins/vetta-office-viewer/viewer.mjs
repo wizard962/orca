@@ -8,7 +8,9 @@ import { spreadsheet } from './sheet.mjs'
 
 GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.js', import.meta.url).href
 function pages(count, draw, signal, fail) {
-  if (!count) throw Error('No pages found.')
+  if (!count) {
+    throw new Error('No pages found.')
+  }
   let index = 0
   const previous = button('Previous', () => show(index - 1))
   const label = element('span')
@@ -23,7 +25,9 @@ function pages(count, draw, signal, fail) {
     } catch (error) {
       fail(error)
     }
-    if (signal.aborted) return
+    if (signal.aborted) {
+      return
+    }
     previous.disabled = index === 0
     next.disabled = index === count - 1
   }
@@ -73,20 +77,26 @@ async function pdf(bytes, signal, fail) {
 }
 async function preview(type, bytes, signal, fail) {
   const kind = format(type)
-  if (kind === 'pdf') return pdf(bytes, signal, fail)
+  if (kind === 'pdf') {
+    return pdf(bytes, signal, fail)
+  }
   const data = type === 'xls' && new Uint8Array(bytes)[0] !== 0x50 ? bytes : boundedArchive(bytes)
-  if (kind === 'sheet') return spreadsheet(data, signal)
+  if (kind === 'sheet') {
+    return spreadsheet(data, signal)
+  }
   if (kind === 'docx') {
     const container = element('div')
     await renderAsync(data, container, undefined, { renderAltChunks: false, useBase64URL: true })
     signal.throwIfAborted()
-    for (const link of container.querySelectorAll('a')) link.removeAttribute('href')
+    for (const link of container.querySelectorAll('a')) {
+      link.removeAttribute('href')
+    }
     const host = element('div')
     host.attachShadow({ mode: 'closed' }).append(container)
     main.append(host)
     return
   }
-  const slides = await buildPresentation(await parseZip(data, limits))
+  const slides = buildPresentation(await parseZip(data, limits))
   signal.throwIfAborted()
   const stage = element('div')
   stage.className = 'slide'
@@ -99,15 +109,21 @@ async function preview(type, bytes, signal, fail) {
 watch(({ fileType, content: { bytes } }, signal, fail) => {
   const start = async () => {
     bar.replaceChildren()
-    status.textContent = 'Opening ' + fileType.toUpperCase() + '…'
+    status.textContent = `Opening ${fileType.toUpperCase()}…`
     await new Promise((resolve) => requestAnimationFrame(resolve))
     signal.throwIfAborted()
     await preview(fileType, bytes, signal, fail)
-    if (!signal.aborted && status.textContent.startsWith('Opening ')) status.replaceChildren()
+    if (!signal.aborted && status.textContent.startsWith('Opening ')) {
+      status.replaceChildren()
+    }
   }
-  if (bytes.byteLength > 64 * 1024 * 1024) throw Error('File exceeds Orca’s 64 MiB limit.')
+  if (bytes.byteLength > 64 * 1024 * 1024) {
+    throw new Error('File exceeds Orca’s 64 MiB limit.')
+  }
   if (bytes.byteLength > 16 * 1024 * 1024) {
     status.textContent = 'Large file (over 16 MiB). Preview may use significant memory.'
     button('Open preview', () => start().catch(fail))
-  } else return start()
+  } else {
+    return start()
+  }
 })

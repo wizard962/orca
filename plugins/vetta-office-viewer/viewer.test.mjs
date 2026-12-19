@@ -23,7 +23,9 @@ test('archive limits count actual expanded bytes even if the header lies', () =>
   assert.equal(unzipSync(new Uint8Array(boundedArchive(zip.buffer))).a.length, 10000)
 })
 test('dispatch document types and round-trip five spreadsheet containers', () => {
-  for (const name of ['pdf', 'docx', 'pptx']) assert.equal(format(name), name)
+  for (const name of ['pdf', 'docx', 'pptx']) {
+    assert.equal(format(name), name)
+  }
   assert.throws(() => format('ppt'), /Unsupported/)
   const workbook = utils.book_new()
   utils.book_append_sheet(workbook, utils.aoa_to_sheet([['Vetta']]), 'Report')
@@ -91,8 +93,9 @@ test('DOCX relationships resolve a non-default document part through repacking a
     assert.equal(document.body.querySelector('p').textContent, 'Orca report')
   } finally {
     window.close()
-    for (const key of ['window', 'document', 'DOMParser', 'Node', 'XMLSerializer'])
+    for (const key of ['window', 'document', 'DOMParser', 'Node', 'XMLSerializer']) {
       delete globalThis[key]
+    }
   }
 })
 

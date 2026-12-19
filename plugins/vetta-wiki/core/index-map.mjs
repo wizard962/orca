@@ -19,7 +19,9 @@ function renderNode(node, depth, lines) {
 function buildIndexMap(pages) {
   const root = newNode()
   for (const { frontmatter, path } of pages) {
-    if (frontmatter.orphaned_at != null) continue
+    if (frontmatter.orphaned_at != null) {
+      continue
+    }
     const segments = path.split('/')
     let node = root
     for (const folder of segments.slice(0, -1)) {

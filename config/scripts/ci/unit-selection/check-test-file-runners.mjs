@@ -15,7 +15,22 @@ const VITEST_DEFAULT_INCLUDE = '**/*.{test,spec}.?(c|m)[jt]s?(x)'
 const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
+const VETTA_TEST_FILES = [
+  'vetta-media-viewer/viewer.test.mjs',
+  'vetta-office-viewer/viewer.test.mjs',
+  'vetta-svg-viewer/viewer.test.mjs',
+  'vetta-ocr/tests/jobs.test.mjs',
+  'vetta-wiki/knowledge.test.mjs'
+]
+
 const NON_UNIT_TEST_RUNNERS = [
+  {
+    name: 'Vetta plugins (npm --prefix plugins test)',
+    manual: true,
+    include: VETTA_TEST_FILES.map((file) => `plugins/${file}`),
+    sources: ['plugins/package.json'],
+    mirrors: ['node --test', ...VETTA_TEST_FILES]
+  },
   {
     name: 'Playwright e2e',
     include: ['tests/e2e/**/*.spec.ts'],

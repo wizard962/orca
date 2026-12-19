@@ -4,7 +4,9 @@ function normalizeTags(tags) {
   const out = []
   for (const raw of tags) {
     const t = raw.trim().toLowerCase().replace(/\s+/g, ' ')
-    if (t === '' || seen.has(t)) continue
+    if (t === '' || seen.has(t)) {
+      continue
+    }
     seen.add(t)
     out.push(t)
   }

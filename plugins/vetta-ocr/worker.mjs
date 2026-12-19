@@ -17,14 +17,18 @@ export class Job {
   text = ''
 
   finish(state, text) {
-    if (this.state !== 'running') return false
+    if (this.state !== 'running') {
+      return false
+    }
     this.state = state
     this.text = text
     return true
   }
 
   stop(reason = 'cancelled') {
-    if (this.finish(reason, reason)) this.child?.kill('SIGKILL')
+    if (this.finish(reason, reason)) {
+      this.child?.kill('SIGKILL')
+    }
   }
 
   view(index = 0) {
@@ -60,7 +64,9 @@ export default function activate(orca) {
   const publish = (job) => orca.panels.post('ocr.progress', job.view())
 
   function start(request) {
-    if (current?.state === 'running') throw new Error('OCR busy')
+    if (current?.state === 'running') {
+      throw new Error('OCR busy')
+    }
     const scratch = mkdtempSync(join(tmpdir(), 'vetta-ocr-'))
     const job = new Job()
     current = job
@@ -89,23 +95,25 @@ export default function activate(orca) {
       clearTimeout(timer)
       rmSync(scratch, { recursive: true, force: true })
       try {
-        if (code !== 0) throw new Error(error || 'OCR failed')
+        if (code !== 0) {
+          throw new Error(error || 'OCR failed')
+        }
         const result = JSON.parse(output)
-        if (result.ready === false) throw new Error(result.error)
+        if (result.ready === false) {
+          throw new Error(result.error)
+        }
         job.finish(
           'done',
           result.ready
             ? 'PP-OCRv5 ready'
             : (result.text ??
-                result.pages
-                  .map((p) => 'Page ' + p.page + ' · ' + p.source + '\n' + p.text)
-                  .join('\n\n'))
+                result.pages.map((p) => `Page ${p.page} · ${p.source}\n${p.text}`).join('\n\n'))
         )
       } catch (err) {
         job.finish('failed', err.message)
       }
       if (current === job) {
-        void status(job.state === 'done' ? 'OCR ready' : 'OCR ' + job.state)
+        void status(job.state === 'done' ? 'OCR ready' : `OCR ${job.state}`)
         publish(job)
       }
     })
@@ -116,20 +124,30 @@ export default function activate(orca) {
     const root = await workspace(orca)
     const path = await realpath(resolve(root, directory || '.'))
     const rel = relative(root, path)
-    if (isAbsolute(rel) || rel.split(sep)[0] === '..') throw new Error('Outside workspace')
+    if (isAbsolute(rel) || rel.split(sep)[0] === '..') {
+      throw new Error('Outside workspace')
+    }
     const files = []
     for await (const entry of await opendir(path)) {
       if (entry.isFile() && /\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i.test(entry.name)) {
         files.push(join(rel, entry.name))
-        if (files.length === 100) break
+        if (files.length === 100) {
+          break
+        }
       }
     }
     return files.sort()
   })
   orca.panels.handle('ocr.start', async ({ action, file, directory, pageRange }) => {
-    if (action === 'status') return start({ action })
-    if (action === 'import' && isAbsolute(directory)) return start({ action, directory })
-    if (action !== 'read' || !file) throw new Error('Check file or model directory')
+    if (action === 'status') {
+      return start({ action })
+    }
+    if (action === 'import' && isAbsolute(directory)) {
+      return start({ action, directory })
+    }
+    if (action !== 'read' || !file) {
+      throw new Error('Check file or model directory')
+    }
     const root = await workspace(orca)
     return start({
       action: /\.pdf$/i.test(file) ? 'pdf' : 'image',
@@ -139,8 +157,12 @@ export default function activate(orca) {
     })
   })
   orca.panels.handle('ocr.job', ({ jobId, index, cancel }) => {
-    if (jobId && jobId !== current.id) throw new Error('Job expired')
-    if (cancel && jobId) current.stop()
+    if (jobId && jobId !== current.id) {
+      throw new Error('Job expired')
+    }
+    if (cancel && jobId) {
+      current.stop()
+    }
     return current.view(index)
   })
   start({ action: 'status' })

@@ -36,8 +36,9 @@ async function readFailures(root) {
       !data.entries ||
       typeof data.entries !== 'object' ||
       Array.isArray(data.entries)
-    )
+    ) {
       return EMPTY_FAILURES
+    }
     for (const [path, entry] of Object.entries(data.entries)) {
       if (
         entry?.source_path !== path ||
@@ -51,7 +52,9 @@ async function readFailures(root) {
     }
     return data
   } catch (e) {
-    if (!(e instanceof SyntaxError)) throw e
+    if (!(e instanceof SyntaxError)) {
+      throw e
+    }
     return EMPTY_FAILURES
   }
 }
@@ -68,8 +71,11 @@ async function snapshot(root, attempted = [], retry = false) {
     currentRaws,
     now: now()
   })
-  for (const [path, f] of Object.entries(failures.entries))
-    if (presentByPath.get(path) === f.source_hash) delete failures.entries[path]
+  for (const [path, f] of Object.entries(failures.entries)) {
+    if (presentByPath.get(path) === f.source_hash) {
+      delete failures.entries[path]
+    }
+  }
   const manifest = rebuildManifest(pages)
   const diff = applyQuarantine(
     diffRaws(manifest.pages, raws),
@@ -98,10 +104,11 @@ async function prepare(root, retry) {
       initial.pages.some(
         (p) => !p.frontmatter.orphaned_at && p.frontmatter.source_path === f.source_path
       )
-    )
+    ) {
       continue
+    }
     f.orphaned_at = null
-    await atomic(root, 'wiki/' + page.path, serializeWikiPage(f, page.body), () =>
+    await atomic(root, `wiki/${page.path}`, serializeWikiPage(f, page.body), () =>
       verifyPage(root, page)
     )
     restored = true
@@ -116,13 +123,17 @@ async function prepare(root, retry) {
     const raw = byPath.get(change.to)
     const patch = raw ? { source: raw.source, source_path: raw.source_path } : { orphaned_at: time }
     const data = serializeWikiPage({ ...page.frontmatter, ...patch, updated_at: time }, page.body)
-    await atomic(root, 'wiki/' + page.path, data, async () => {
+    await atomic(root, `wiki/${page.path}`, data, async () => {
       await verifyPage(root, page)
-      if (raw) await verifyRaw(root, raw)
+      if (raw) {
+        await verifyRaw(root, raw)
+      }
     })
   }
   for (const entry of toReap) {
-    if (byPath.has(entry.source_path)) continue
+    if (byPath.has(entry.source_path)) {
+      continue
+    }
     await unlink(await verifyPage(root, byId.get(entry.id)))
   }
   const sizes = new Map(raws.map((r) => [r.source_path, r.size]))
@@ -154,7 +165,7 @@ export class Library {
     this.runner = runner
     this.storage = storage
     this.notify = notify
-    this.key = 'batch-' + hash(config.id + '\n' + config.root).slice(0, 24)
+    this.key = `batch-${hash(`${config.id}\n${config.root}`).slice(0, 24)}`
   }
   serial(task) {
     const run = this.tail.then(() => {
@@ -177,10 +188,13 @@ export class Library {
       grant.expires <= Date.now() ||
       typeof req.token !== 'string' ||
       hash(req.token) !== grant.digest
-    )
-      throw Error('Processing authorization required')
+    ) {
+      throw new Error('Processing authorization required')
+    }
     const item = grant.items.find((i) => i.source_path === req.source_path)
-    if (!item) throw Error('Outside processing batch')
+    if (!item) {
+      throw new Error('Outside processing batch')
+    }
     return item
   }
   async readRaw(req) {
@@ -190,8 +204,9 @@ export class Library {
   }
   async write(req) {
     const item = this.authorize(req)
-    if (req.source_hash !== item.source_hash || req.id !== item.id)
-      throw Error('Stale batch identity')
+    if (req.source_hash !== item.source_hash || req.id !== item.id) {
+      throw new Error('Stale batch identity')
+    }
     const grant = this.grant
     const result = await writePage(this.root, req, item.revision)
     grant.items = grant.items.filter((i) => i !== item)
@@ -244,16 +259,19 @@ export class Library {
       await this.refresh(state)
       return batches
     })
-    if (this.config.agent)
+    if (this.config.agent) {
       for (const batch of batches) {
         this.controller.signal.throwIfAborted()
         await this.process(batch)
       }
+    }
   }
   trigger(retry = false) {
     this.retry ||= retry
     this.dirty = true
-    if (this.running) return this.running
+    if (this.running) {
+      return this.running
+    }
     this.running = (async () => {
       while (this.dirty && !this.controller.signal.aborted) {
         this.dirty = false
@@ -273,7 +291,9 @@ export class Library {
   }
   start() {
     const schedule = (_event, name) => {
-      if (name && name.split(/[\\/]/).some(ignored)) return
+      if (name && name.split(/[\\/]/).some(ignored)) {
+        return
+      }
       clearTimeout(this.timer)
       this.timer = setTimeout(() => this.trigger(), 750)
     }
@@ -284,7 +304,9 @@ export class Library {
       /* Periodic reconciliation also covers unsupported filesystems. */
     }
     this.interval = setInterval(() => {
-      if (!this.running) this.trigger()
+      if (!this.running) {
+        this.trigger()
+      }
     }, 60000)
     this.trigger()
   }

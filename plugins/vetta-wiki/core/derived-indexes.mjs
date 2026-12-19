@@ -15,7 +15,9 @@ function rebuildManifest(pages) {
 function rebuildTagsIndex(pages) {
   const tagToIds = new Map()
   for (const { frontmatter } of pages) {
-    if (frontmatter.orphaned_at != null) continue
+    if (frontmatter.orphaned_at != null) {
+      continue
+    }
     for (const tag of frontmatter.tags) {
       let set = tagToIds.get(tag)
       if (!set) {

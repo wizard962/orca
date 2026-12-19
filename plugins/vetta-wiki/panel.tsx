@@ -14,17 +14,26 @@ import {
   type PanelContext
 } from 'orca'
 
-type View = {
-  ids: string[]
-  id?: string
-  error: string
-  busy: boolean
-  auto: boolean
-  total: number
-  status: { indexed: number; pending: number; failed: number; orphans: number; damaged: number }
-  tags: { tag: string; count: number }[]
-  pages: { id: string; title: string; summary: string; tags: string[] }[]
+type View = { ids: string[]; error: string } & (
+  | { id?: undefined }
+  | {
+      id: string
+      busy: boolean
+      auto: boolean
+      total: number
+      status: { indexed: number; pending: number; failed: number; orphans: number; damaged: number }
+      tags: { tag: string; count: number }[]
+      pages: { id: string; title: string; summary: string; tags: string[] }[]
+    }
+)
+
+declare module 'orca' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
+  interface PluginRequests {
+    'wiki.view': { input: { libraryId: string; tag: string; offset: number }; output: View }
+  }
 }
+
 const view = atom<View | null>(null)
 const failure = atom('')
 let libraryId = '',
@@ -34,14 +43,20 @@ let libraryId = '',
 async function run(action = 'view', params = {}) {
   const version = ++sequence
   try {
-    if (action !== 'view') await plugin.request('wiki.' + action, { libraryId, ...params })
-    const data = (await plugin.request('wiki.view', { libraryId, tag, offset })) as View
-    if (version !== sequence) return
+    if (action !== 'view') {
+      await plugin.request(`wiki.${action}`, { libraryId, ...params })
+    }
+    const data = await plugin.request('wiki.view', { libraryId, tag, offset })
+    if (version !== sequence) {
+      return
+    }
     libraryId = data.id || ''
     set(failure, '')
     set(view, data)
   } catch (e) {
-    if (version === sequence) set(failure, String(e))
+    if (version === sequence) {
+      set(failure, String(e))
+    }
   }
 }
 export function setup(ctx: PanelContext) {
@@ -51,7 +66,7 @@ export function setup(ctx: PanelContext) {
 export default function Panel() {
   const data = read(view)
   const error = read(failure) || data?.error
-  if (!data?.id)
+  if (!data?.id) {
     return (
       <Stack>
         <Heading>Vetta Wiki</Heading>
@@ -60,6 +75,7 @@ export default function Panel() {
         </Text>
       </Stack>
     )
+  }
   const s = data.status
   return (
     <Stack gap="md">
@@ -101,10 +117,10 @@ export default function Panel() {
       </Row>
       <Select
         label="标签"
-        value={tag ? 't:' + tag : '*'}
+        value={tag ? `t:${tag}` : '*'}
         options={[
           { value: '*', label: '全部页面' },
-          ...data.tags.map(({ tag, count }) => ({ value: 't:' + tag, label: tag + ' · ' + count }))
+          ...data.tags.map(({ tag, count }) => ({ value: `t:${tag}`, label: `${tag} · ${count}` }))
         ]}
         onChange={(value) => {
           tag = value.slice(2)

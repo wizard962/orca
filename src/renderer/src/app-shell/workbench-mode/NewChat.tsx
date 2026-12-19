@@ -8,6 +8,66 @@ import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-s
 import { resolveStructuredAgentSessionOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { isVettaActive } from './mode'
 
+async function launchChat(
+  worktreeId: string,
+  owner: ReturnType<typeof resolveStructuredAgentSessionOwner>,
+  current: () => boolean,
+  unavailable: () => void,
+  onCreate: () => void
+) {
+  try {
+    const [{ resolveTerminalAgentTabShortcut }, { launchAgentInNewTabWithOutcome }] =
+      await Promise.all([
+        import('@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'),
+        import('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab')
+      ])
+    if (!current()) {
+      return
+    }
+    const route = resolveTerminalAgentTabShortcut({
+      activeWorktreeId: worktreeId,
+      keybindings: useAppStore.getState().keybindings,
+      matchShortcut: (id) => id === 'tab.newAgent'
+    })
+    const agent = route.agent ?? (await route.pendingAgent)
+    if (!current()) {
+      return
+    }
+    if (!agent || !owner) {
+      unavailable()
+      return
+    }
+    launchAgentInNewTabWithOutcome({
+      requestId: createNonSecureContextUuid(),
+      agent,
+      worktreeId,
+      requestedSurface: 'chat',
+      workspaceExecutionHostId: owner,
+      beforeSurfaceOpen: (surface) => {
+        if (!current()) {
+          return false
+        }
+        if (surface.kind === 'local-terminal') {
+          unavailable()
+          return false
+        }
+        onCreate()
+        return true
+      },
+      onStructuredHostDeclined: () => {
+        if (current()) {
+          unavailable()
+        }
+        return { opened: false }
+      }
+    })
+  } catch {
+    if (current()) {
+      unavailable()
+    }
+  }
+}
+
 export function NewChat({ worktreeId, onCreate }: { worktreeId: string; onCreate: () => void }) {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
@@ -29,60 +89,9 @@ export function NewChat({ worktreeId, onCreate }: { worktreeId: string; onCreate
     const unavailable = () =>
       toast.error(t('workbench.unavailable', 'No chat agent is available for this workspace.'))
     setBusy(true)
-    try {
-      const [{ resolveTerminalAgentTabShortcut }, { launchAgentInNewTabWithOutcome }] =
-        await Promise.all([
-          import('@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'),
-          import('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab')
-        ])
-      if (!current()) {
-        return
-      }
-      const route = resolveTerminalAgentTabShortcut({
-        activeWorktreeId: worktreeId,
-        keybindings: useAppStore.getState().keybindings,
-        matchShortcut: (id) => id === 'tab.newAgent'
-      })
-      const agent = route.agent ?? (await route.pendingAgent)
-      if (!current()) {
-        return
-      }
-      if (!agent || !owner) {
-        unavailable()
-        return
-      }
-      launchAgentInNewTabWithOutcome({
-        requestId: createNonSecureContextUuid(),
-        agent,
-        worktreeId,
-        requestedSurface: 'chat',
-        workspaceExecutionHostId: owner,
-        beforeSurfaceOpen: (surface) => {
-          if (!current()) {
-            return false
-          }
-          if (surface.kind === 'local-terminal') {
-            unavailable()
-            return false
-          }
-          onCreate()
-          return true
-        },
-        onStructuredHostDeclined: () => {
-          if (current()) {
-            unavailable()
-          }
-          return { opened: false }
-        }
-      })
-    } catch {
-      if (current()) {
-        unavailable()
-      }
-    } finally {
-      if (request === token.current) {
-        setBusy(false)
-      }
+    await launchChat(worktreeId, owner, current, unavailable, onCreate)
+    if (request === token.current) {
+      setBusy(false)
     }
   }
   return (
