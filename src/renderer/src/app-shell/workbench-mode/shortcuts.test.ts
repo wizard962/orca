@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { blocksIdeShortcut } from './shortcuts'
 import { workbenchCommands } from './commands'
 import { setWorkbenchAvailable, isVettaActive, toggleWorkbenchMode } from './mode'
 import { expect, it } from 'vitest'
@@ -58,3 +59,28 @@ it('routes the configured chord through deferred app command dispatch and releas
   expect(isVettaActive()).toBe(false)
   setWorkbenchAvailable(false)
 })
+
+it.each(['darwin', 'linux', 'win32'] as const)(
+  'preserves chat chords while blocking IDE pane commands on %s',
+  (platform) => {
+    const prompt = document.createElement('div')
+    prompt.setAttribute('data-native-chat-prompt-editor', '')
+    const mod = platform === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+    const key = (code: string, shiftKey = false) => ({
+      ...mod,
+      key: code.replace(/^Key/, ''),
+      code,
+      shiftKey,
+      target: prompt
+    })
+    expect(blocksIdeShortcut(key('KeyF'), platform)).toBe(false)
+    expect(blocksIdeShortcut(key('KeyV', true), platform, { 'tab.rename': ['Mod+Shift+V'] })).toBe(
+      false
+    )
+    expect(blocksIdeShortcut(key('Enter', true), platform)).toBe(false)
+    expect(blocksIdeShortcut({ ...key('Enter', true), target: document.body }, platform)).toBe(true)
+    expect(blocksIdeShortcut(key('KeyB'), platform)).toBe(true)
+    expect(blocksIdeShortcut(key('KeyB'), platform, { 'chat.find': ['Mod+B'] })).toBe(false)
+    expect(blocksIdeShortcut(key('KeyS'), platform)).toBe(false)
+  }
+)

@@ -17,6 +17,7 @@ import {
 import { useSessions } from './sessions'
 import { conversation, selectSession } from './selection'
 import { useVettaChat } from './ChatPortal'
+import { SessionActions } from './SessionActions'
 import { NewChat } from './NewChat'
 import { Preview } from './Preview'
 import './vetta.css'
@@ -152,19 +153,24 @@ function VettaFrame({ worktreeId, visible }: { worktreeId: string; visible: bool
           {entries.map((entry) => {
             const key = conversation(entry)
             return (
-              <button
-                type="button"
+              <div
                 key={key}
-                aria-current={entry === selected}
                 data-current={entry === selected}
-                className="flex h-8 w-full cursor-pointer items-center rounded-md px-3 text-sm hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[current=true]:bg-accent data-[current=true]:font-medium"
-                onClick={() => {
-                  choose(key)
-                  closeMobileNavigation()
-                }}
+                className="group/session flex items-center rounded-md hover:bg-accent/50 data-[current=true]:bg-accent data-[current=true]:font-medium data-[current=true]:ring-1 data-[current=true]:ring-inset data-[current=true]:ring-border"
               >
-                <span className="truncate">{entry.tab.customLabel || entry.tab.label}</span>
-              </button>
+                <button
+                  type="button"
+                  aria-current={entry === selected}
+                  className="flex h-8 min-w-0 flex-1 cursor-pointer items-center rounded-md pl-3 pr-1 text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  onClick={() => {
+                    choose(key)
+                    closeMobileNavigation()
+                  }}
+                >
+                  <span className="truncate">{entry.tab.customLabel || entry.tab.label}</span>
+                </button>
+                <SessionActions entry={entry} />
+              </div>
             )
           })}
         </nav>

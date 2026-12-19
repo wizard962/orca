@@ -1,4 +1,5 @@
-import { isVettaActive } from '@/app-shell/workbench-mode/mode'
+import { useVetta } from '@/app-shell/workbench-mode/use-vetta'
+import { ideOnlyAction } from '@/app-shell/workbench-mode/quick-action'
 import {
   useGitGraphScope,
   gitGraphSupport,
@@ -185,6 +186,7 @@ export function useWorktreeJumpPaletteQuickActions({
     ]
   )
   // Availability reads store state imperatively; these values supply its real memo dependencies, including managed-browser runtime status.
+  const vetta = useVetta()
   const availableActions = useMemo(
     () =>
       recomputeOn(
@@ -211,7 +213,7 @@ export function useWorktreeJumpPaletteQuickActions({
               .filter(
                 (action) =>
                   (action.id === 'git-graph' &&
-                    !isVettaActive() &&
+                    !vetta &&
                     context.activeWorktree &&
                     repos.find((repo) => repo.id === context.activeWorktree?.repoId)?.kind !==
                       'folder') ||
@@ -233,6 +235,7 @@ export function useWorktreeJumpPaletteQuickActions({
         }
       ),
     [
+      vetta,
       graphSupport,
       actionResults,
       buildQuickActionContext,
@@ -260,7 +263,8 @@ export function useWorktreeJumpPaletteQuickActions({
           settingsResults,
           actionResults: availableActions.actionResults
         })
-        const navigationAction = buildCmdJBrowserNavigationAction(deferredQuery)
+        const navigation = buildCmdJBrowserNavigationAction(deferredQuery)
+        const navigationAction = navigation && ideOnlyAction(navigation)
         if (navigationAction?.isAvailable(availableActions.context).available) {
           results.unshift({ ...navigationAction, order: 0, qualityClass: 'exact-intent' })
         }
