@@ -5,6 +5,14 @@ const WINDOWS_LINUX_TOGGLE_BINDINGS = ['Mod+Shift+F11', 'Mod+Shift+J']
 
 export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   {
+    id: 'workbench.toggle',
+    title: 'Toggle Vetta workbench',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'vetta', 'orca', 'workbench'],
+    defaultBindings: platformBindings(['Mod+Alt+Shift+J'])
+  },
+  {
     id: 'terminal.focusPreviousPane',
     title: 'Focus previous pane',
     group: 'Terminal Panes',

@@ -12,7 +12,7 @@ export function pdfViewerOwnsFind(
   target: EventTarget | null,
   ownsCommands: boolean
 ): boolean {
-  if (!root || !(target instanceof Node)) {
+  if (!root || root.closest('[inert]') || !(target instanceof Node)) {
     return false
   }
   if (root.contains(target)) {

@@ -1,4 +1,17 @@
 {
+  "workbench": {
+    "name": "Vetta",
+    "description": "Orca IDE ↔ Vetta",
+    "truncated": "プレビューは途中までです",
+    "sessions": "チャット",
+    "newChat": "新しいチャット",
+    "return": "Orca IDE に戻る",
+    "settings": "設定",
+    "preview": "保存済みファイルのプレビュー",
+    "noFiles": "Orca IDE でテキストファイルを開くと、ここに表示されます。",
+    "noPreview": "プレビューできません",
+    "unavailable": "このワークスペースではチャット Agent を利用できません。"
+  },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",
@@ -29384,6 +29397,7 @@
       "eca3c9fdd7": "タブ 1–9 を選択",
       "53ae577e44": "ブラウザで進む",
       "324e886c0f": "前の変更に移動",
+      "workbenchToggle": "Vetta ワークベンチを切り替える",
       "196b416429": "サイドバーの切り替え",
       "82c1bf448c": "Agent ダッシュボードの切り替え",
       "9cb1023d40": "レビューノートを追加",

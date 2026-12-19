@@ -1,3 +1,4 @@
+import { ideOnlyAction, workbenchQuickAction } from '@/app-shell/workbench-mode/quick-action'
 import { gitGraphSupport, openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import {
   openPullRequestTab,
@@ -87,7 +88,8 @@ export async function runBrowserWorkspaceAction(
 
 // Keep context-heavy imports in Settings, where explanatory UI and failure states fit.
 export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] => [
-  {
+  workbenchQuickAction(),
+  ideOnlyAction({
     id: 'open-pull-request',
     kind: 'action',
     title: translate('pullRequestTab.openAction', 'Open pull request'),
@@ -105,8 +107,8 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       openPullRequestTab(ctx.activeWorktreeId)
       return { status: 'ok' }
     }
-  },
-  {
+  }),
+  ideOnlyAction({
     id: 'git-graph',
     kind: 'action',
     title: translate('gitGraph.title', 'Git Graph'),
@@ -124,8 +126,8 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       await openGitGraph(ctx.activeWorktreeId)
       return { status: 'ok' }
     }
-  },
-  {
+  }),
+  ideOnlyAction({
     id: 'new-browser-tab',
     kind: 'action',
     title: translate('auto.components.cmd.j.quick.actions.892bfa9339', 'New Browser Tab'),
@@ -142,8 +144,8 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     ],
     isAvailable: getBrowserWorkspaceActionAvailability,
     run: (ctx) => runBrowserWorkspaceAction(ctx, ctx.openNewBrowserTab)
-  },
-  {
+  }),
+  ideOnlyAction({
     id: 'new-browser-tab-split-right',
     kind: 'action',
     title: translate(
@@ -163,8 +165,8 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     isAvailable: getBrowserWorkspaceActionAvailability,
     run: (ctx) =>
       runBrowserWorkspaceAction(ctx, (groupId) => ctx.openNewBrowserTab(groupId, 'right'))
-  },
-  {
+  }),
+  ideOnlyAction({
     id: 'new-markdown-file',
     kind: 'action',
     title: translate('auto.components.cmd.j.quick.actions.25349b66fc', 'New Markdown File'),
@@ -182,8 +184,8 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     ],
     isAvailable: workspaceActionAvailability,
     run: (ctx) => runWorkspaceAction(ctx, ctx.openNewMarkdownFile)
-  },
-  {
+  }),
+  ideOnlyAction({
     id: 'new-terminal-tab',
     kind: 'action',
     title: translate('auto.components.cmd.j.quick.actions.34980395d4', 'New Terminal Tab'),
@@ -200,9 +202,9 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     ],
     isAvailable: workspaceActionAvailability,
     run: (ctx) => runWorkspaceAction(ctx, ctx.openNewTerminalTab)
-  },
-  ...getNativeChatSplitQuickActions(),
-  getEditorReloadQuickAction(),
+  }),
+  ...getNativeChatSplitQuickActions().map(ideOnlyAction),
+  ideOnlyAction(getEditorReloadQuickAction()),
   {
     id: CREATE_WORKSPACE_QUICK_ACTION_ID,
     kind: 'action',
@@ -251,7 +253,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       return { status: 'ok' }
     }
   },
-  {
+  ideOnlyAction({
     id: 'add-quick-command',
     kind: 'action',
     title: translate('auto.components.cmd.j.quick.actions.a43ab56fc1', 'Add Quick Command'),
@@ -269,5 +271,5 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       ctx.openAddQuickCommand()
       return { status: 'ok' }
     }
-  }
+  })
 ])

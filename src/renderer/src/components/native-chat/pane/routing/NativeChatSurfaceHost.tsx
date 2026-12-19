@@ -1,3 +1,5 @@
+import { ChatPortal, useVettaChat } from '@/app-shell/workbench-mode/ChatPortal'
+import { projectSlots } from '@/app-shell/workbench-mode/selection'
 import { Activity, memo, Suspense, useCallback, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -133,8 +135,10 @@ function resolveShownEntries(
 }
 
 export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
-  entry
+  entry,
+  vetta = false
 }: {
+  vetta?: boolean
   entry: ShownNativeChatSurfaceEntry
 }): React.JSX.Element | null {
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
@@ -164,7 +168,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
       isVisible={isActive}
       unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
-      onFocusOwningGroup={focusOwningGroup}
+      onFocusOwningGroup={vetta ? undefined : focusOwningGroup}
       onShown={takeChatPaneFlash}
     >
       <PaneCard>
@@ -182,7 +186,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
                       <NativeChatView
                         mode="structured"
                         tabId={tab.id}
-                        groupId={groupId}
+                        groupId={vetta ? undefined : groupId}
                         sessionId={tab.entityId}
                         agent={tab.agentSessionAgent}
                         isVisible={isActive}
@@ -375,10 +379,16 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   isTerminalViewActive: boolean
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
-  const shownEntries = useAppStore((state) =>
+  const { entry, outlet, visible } = useVettaChat()
+  const ideEntries = useAppStore((state) =>
     selectEntries(state, activeWorktreeId, isTerminalViewActive)
   )
 
+  const projecting = !!outlet && isTerminalViewActive && activeWorktreeId === entry?.worktreeId
+  const shownEntries = useMemo(
+    () => (projecting ? projectSlots(ideEntries, entry, visible) : ideEntries),
+    [ideEntries, projecting, entry, visible]
+  )
   const [heldSlots, setHeldSlots] = useState<{
     entries: readonly ShownNativeChatSurfaceEntry[]
     slotState: NativeChatSurfaceSlotState
@@ -397,7 +407,9 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   return (
     <>
       {slotState.slots.map((slot) => (
-        <NativeChatSurfaceSlot key={slot.slotId} entry={slot.entry} />
+        <ChatPortal key={slot.slotId} outlet={projecting && slot.entry.isActive ? outlet : null}>
+          <NativeChatSurfaceSlot entry={slot.entry} vetta={projecting} />
+        </ChatPortal>
       ))}
     </>
   )

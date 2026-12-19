@@ -1,4 +1,17 @@
 {
+  "workbench": {
+    "name": "Vetta",
+    "description": "Orca IDE ↔ Vetta",
+    "truncated": "Önizleme kısaltıldı",
+    "sessions": "Sohbetler",
+    "newChat": "Yeni sohbet",
+    "return": "Orca IDE’ye dön",
+    "settings": "Ayarlar",
+    "preview": "Kayıtlı dosya önizlemesi",
+    "noFiles": "Burada önizlemek için Orca IDE’de bir metin dosyası açın.",
+    "noPreview": "Önizleme kullanılamıyor",
+    "unavailable": "Bu çalışma alanında kullanılabilir sohbet aracısı yok."
+  },
   "agentLaunch": {
     "connectSsh": "Bu çalışma alanının SSH ana bilgisayarına bağlanıp tekrar deneyin.",
     "sshUnavailable": "Bu SSH ana bilgisayarında aracıyı terminalde başlatma seçeneği kullanılamıyor. Çalışma alanında bir terminal açıp aracıyı orada başlatın.",
@@ -29515,6 +29528,7 @@
       "eca3c9fdd7": "1–9 numaralı sekmeyi seç",
       "53ae577e44": "Tarayıcıda ileri git",
       "324e886c0f": "Önceki değişikliğe git",
+      "workbenchToggle": "Vetta çalışma alanını aç veya kapat",
       "196b416429": "Kenar çubuğunu göster/gizle",
       "82c1bf448c": "Ajan panosunu göster/gizle",
       "9cb1023d40": "İnceleme notu ekle",

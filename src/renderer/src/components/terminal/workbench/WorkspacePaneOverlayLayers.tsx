@@ -1,3 +1,4 @@
+import { useVetta } from '@/app-shell/workbench-mode/use-vetta'
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -57,6 +58,8 @@ export function WorkspacePaneOverlayLayers({
   /** Main window workspaces delegate structured chat surfaces to the window-level NativeChatSurfaceHost. */
   useWindowChatSurface?: boolean
 }): React.JSX.Element {
+  const vetta = useVetta()
+  const interactive = isVisible && !vetta
   const hasBrowserTabs = useAppStoreKey(
     'browserTabsByWorktree',
     (browserTabsByWorktree) => (browserTabsByWorktree[worktreeId]?.length ?? 0) > 0
@@ -81,6 +84,7 @@ export function WorkspacePaneOverlayLayers({
         worktreeId={worktreeId}
         worktreePath={worktreePath}
         isWorktreeActive={isVisible}
+        interactive={interactive}
         coldParkTerminalPanes={shouldColdParkTerminalPanes}
         isForceParked={isForceParked}
         shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
@@ -115,7 +119,7 @@ export function WorkspacePaneOverlayLayers({
         </Suspense>
       ) : null}
       {surfaceReleased ? null : (
-        <AiVaultSessionDropLayer worktreeId={worktreeId} enabled={isVisible} />
+        <AiVaultSessionDropLayer worktreeId={worktreeId} enabled={interactive} />
       )}
     </>
   )

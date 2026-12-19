@@ -1,3 +1,5 @@
+import { vettaTheme } from '../workbench-mode/selection'
+import { useVetta } from '../workbench-mode/use-vetta'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useShallow } from '@/store/shallow'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -77,11 +79,17 @@ export function useAppThemePaint(): AppThemePaintState {
     requestedDark ? settings?.pluginAppThemeDark : settings?.pluginAppThemeLight
   )
   const pluginThemes = usePluginThemes()
-  const matchTerminal = selected === MATCH_TERMINAL_APP_THEME
+  const vetta = useVetta()
+  const override = useAppStoreKey('settings', (settings) =>
+    vetta ? vettaTheme(pluginThemes, dark, settings ?? undefined) : null
+  )
+  const matchTerminal = !override && selected === MATCH_TERMINAL_APP_THEME
   const terminalTheme = useTerminalAppTheme(matchTerminal, requestedDark)
   // Why find by id: a disabled or removed plugin drops out of the list, which restores built-in colors.
   const pluginTheme =
-    pluginThemes.find((entry) => entry.id === selected && (entry.base === 'dark') === dark) ?? null
+    override ??
+    pluginThemes.find((entry) => entry.id === selected && (entry.base === 'dark') === dark) ??
+    null
   // Why match the mode, like plugin themes: a capture's --theme paints that mode even where
   // Match Terminal follows a terminal of the other.
   const terminalPaints = terminalTheme !== null && (terminalTheme.base === 'dark') === dark
@@ -103,10 +111,10 @@ export function useAppThemePaint(): AppThemePaintState {
     // Why wait for the list: until it loads, the startup cache is still the right paint.
     // Why theme too: contrast is checked against the built-ins of the current mode.
     if (ready && theme) {
-      appPainted.current = applyPluginAppTheme(appTheme)
+      appPainted.current = applyPluginAppTheme(appTheme, vetta ? { storage: null } : undefined)
       syncTitleBarOverlayColors()
     }
-  }, [appTheme, ready, theme, dark])
+  }, [appTheme, ready, theme, dark, vetta])
 
   return {
     theme,

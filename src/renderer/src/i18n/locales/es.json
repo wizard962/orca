@@ -1,4 +1,17 @@
 {
+  "workbench": {
+    "name": "Vetta",
+    "description": "Orca IDE ↔ Vetta",
+    "truncated": "Vista previa truncada",
+    "sessions": "Chats",
+    "newChat": "Nuevo chat",
+    "return": "Volver a Orca IDE",
+    "settings": "Ajustes",
+    "preview": "Vista previa del archivo guardado",
+    "noFiles": "Abre un archivo de texto en Orca IDE para verlo aquí.",
+    "noPreview": "Vista previa no disponible",
+    "unavailable": "No hay ningún agente de chat disponible en este espacio de trabajo."
+  },
   "agentLaunch": {
     "connectSsh": "Conéctate al host SSH de este espacio de trabajo e inténtalo de nuevo.",
     "sshUnavailable": "El inicio en terminal no está disponible en este host SSH. Abre un terminal en el espacio de trabajo e inicia el agente allí.",
@@ -29961,6 +29974,7 @@
       "eca3c9fdd7": "Seleccionar pestaña 1–9",
       "53ae577e44": "Avanzar en el navegador",
       "324e886c0f": "Ir al cambio anterior",
+      "workbenchToggle": "Alternar espacio de trabajo de Vetta",
       "196b416429": "Alternar barra lateral",
       "82c1bf448c": "Alternar panel de agentes",
       "9cb1023d40": "Agregar nota de revisión",

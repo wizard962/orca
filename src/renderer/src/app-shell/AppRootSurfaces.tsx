@@ -1,3 +1,4 @@
+import { IdeOverlays } from './workbench-mode/IdeOverlays'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
@@ -26,10 +27,7 @@ import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/A
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
-import {
-  isSecondaryAppWindow,
-  isSingleWorkspaceWindow
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
@@ -56,7 +54,6 @@ import {
   DictationController,
   FeatureTipsModal,
   FeatureWallModal,
-  FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
@@ -69,7 +66,6 @@ import {
   SetupGuideModal,
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
-  StatusBar,
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
@@ -105,7 +101,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   )
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
-  const statusBarVisible = useAppStoreKey('statusBarVisible')
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   useWorkspaceDialogPreloads(persistedUIReady)
   const petVisible = useAppStoreKey('petVisible')
@@ -121,37 +116,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
 
   return (
     <>
-      {floatingWorkspace.shouldMountPanel ? (
-        <Suspense fallback={null}>
-          <OverlayBoundary
-            boundaryId="overlay.floating-workspace"
-            resetKey={floatingWorkspace.open}
-            title={t('auto.App.1b3024bcd6', 'The floating workspace hit an error.')}
-            description={t(
-              'auto.App.7cbfbf622f',
-              'Retry the floating workspace or close and reopen it.'
-            )}
-          >
-            <FloatingTerminalPanel
-              open={floatingWorkspace.open}
-              onOpenChange={floatingWorkspace.setOpenWithFocus}
-              tourInteractionSnapshot={floatingWorkspace.tourInteractionSnapshotRef.current}
-            />
-          </OverlayBoundary>
-        </Suspense>
-      ) : null}
-      {statusBarVisible && !isSingleWorkspaceWindow() ? (
-        <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
-          <OverlayBoundary
-            boundaryId="overlay.status-bar"
-            resetKey={activeView}
-            title={t('auto.App.2e8ff36f94', 'The status bar hit an error.')}
-            description={t('auto.App.8a023cea1f', 'Retry the status bar to remount its controls.')}
-          >
-            <StatusBar floatingTerminalOpen={floatingWorkspace.open} />
-          </OverlayBoundary>
-        </Suspense>
-      ) : null}
+      <IdeOverlays floatingWorkspace={floatingWorkspace} />
       {activeModal === 'new-workspace-composer' ? (
         <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
           <Suspense fallback={<WorkspaceDialogLoading modal="new-workspace-composer" />}>

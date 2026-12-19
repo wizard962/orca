@@ -1,3 +1,4 @@
+import { useVetta } from '@/app-shell/workbench-mode/use-vetta'
 import { terminalViewMountTabIds } from '../workspace-mounting/terminal-provider-probe-holds'
 import { createPortal } from 'react-dom'
 import TerminalPane from '../../terminal-pane/TerminalPane'
@@ -11,6 +12,7 @@ export function TerminalLegacyTerminalPanes({
 }: {
   controller: TerminalController
 }): React.JSX.Element {
+  const vetta = useVetta()
   const {
     activeTabId,
     activeTabType,
@@ -65,7 +67,8 @@ export function TerminalLegacyTerminalPanes({
                     ? 'absolute inset-0 opacity-0 pointer-events-none'
                     : 'absolute inset-0 hidden'
               }
-              aria-hidden={!isVisible}
+              inert={vetta}
+              aria-hidden={vetta || !isVisible}
             >
               {(tabsByWorktree[workspace.id] ?? []).map((tab) => {
                 const isActiveTerminalTab =
@@ -92,7 +95,9 @@ export function TerminalLegacyTerminalPanes({
                     tabId={tab.id}
                     worktreeId={workspace.id}
                     cwd={tab.startupCwd ?? workspace.path}
-                    isActive={isActiveTerminalTab || activityTerminalPortal?.active === true}
+                    isActive={
+                      (!vetta && isActiveTerminalTab) || activityTerminalPortal?.active === true
+                    }
                     isVisible={isActiveTerminalTab || isActivityPortalTab}
                     isWorktreeActive={isVisible || isActivityPortalTab}
                     isolatedPaneKey={activityTerminalPortal?.paneKey ?? null}

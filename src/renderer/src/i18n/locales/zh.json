@@ -1,4 +1,17 @@
 {
+  "workbench": {
+    "name": "Vetta",
+    "description": "Orca IDE ↔ Vetta",
+    "truncated": "仅显示文件的前一部分",
+    "sessions": "会话",
+    "newChat": "新建对话",
+    "return": "回到 Orca IDE",
+    "settings": "设置",
+    "preview": "已保存的文件预览",
+    "noFiles": "在 Orca IDE 打开文本文件，即可在这里预览。",
+    "noPreview": "无法预览",
+    "unavailable": "此工作区没有可用的聊天代理。"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",
@@ -29471,6 +29484,7 @@
       "eca3c9fdd7": "选择标签页 1–9",
       "53ae577e44": "浏览器前进",
       "324e886c0f": "转到上一个更改",
+      "workbenchToggle": "切换 Vetta 工作台",
       "196b416429": "切换侧边栏",
       "82c1bf448c": "切换智能体仪表盘",
       "9cb1023d40": "添加评审笔记",
