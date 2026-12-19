@@ -120,6 +120,7 @@ export function createPluginWorkerApiTables(): PluginWorkerApiTables {
 
 export function createPluginWorkerOrcaApi(input: {
   tables: PluginWorkerApiTables
+  onSubscribe?: () => void
   hostCall: HostCall
   postToPanels: (post: PluginWorkerPanelPost) => void
   log: (message: string) => void
@@ -156,6 +157,7 @@ export function createPluginWorkerOrcaApi(input: {
         // Why: format 1 workers still listen under the old worktree.* names.
         const name = PLUGIN_V1_EVENT_ALIASES.get(event) ?? event
         const handlers = tables.events.get(name) ?? new Set()
+        input.onSubscribe?.()
         tables.events.set(name, handlers)
         const v1Payload = name !== event || event === 'agent.status.changed'
         const subscription = addTo(handlers, (payload: unknown) =>
@@ -186,6 +188,7 @@ export function createPluginWorkerOrcaApi(input: {
           throw new TypeError('orca.hooks.on needs a handler function')
         }
         const handlers = tables.hooks.get(event) ?? new Set()
+        input.onSubscribe?.()
         tables.hooks.set(event, handlers)
         return addTo(handlers, handler)
       }
@@ -201,6 +204,7 @@ export function createPluginWorkerOrcaApi(input: {
         if (typeof handler !== 'function') {
           throw new TypeError('orca.panels.handle needs a handler function')
         }
+        input.onSubscribe?.()
         tables.panelRequests.set(name, handler)
         return {
           dispose: () => {
@@ -223,7 +227,10 @@ export function createPluginWorkerOrcaApi(input: {
         const keys = field(await hostCall('storage.keys'), 'keys')
         return Array.isArray(keys) ? keys.filter((key) => typeof key === 'string') : []
       },
-      onDidChange: (listener: DataListener) => addTo(tables.dataListeners.storage, listener)
+      onDidChange: (listener: DataListener) => {
+        input.onSubscribe?.()
+        return addTo(tables.dataListeners.storage, listener)
+      }
     }),
     settings: Object.freeze({
       get: async (key?: string) => {
@@ -232,7 +239,10 @@ export function createPluginWorkerOrcaApi(input: {
         return key === undefined ? settings : field(settings, key)
       },
       set: (key: string, value: unknown) => ok('settings.set', { key, value }),
-      onDidChange: (listener: DataListener) => addTo(tables.dataListeners.settings, listener)
+      onDidChange: (listener: DataListener) => {
+        input.onSubscribe?.()
+        return addTo(tables.dataListeners.settings, listener)
+      }
     }),
     secrets: Object.freeze({
       get: async (key: string) => {

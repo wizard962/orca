@@ -7,7 +7,7 @@ import type {
 import type { PluginWorkerSpawnSpec } from './worker-supervision/plugin-worker-startup'
 import type { PluginRunState } from './worker-supervision/plugin-supervisor'
 
-/** Defers loading the plugin worker runtime until an approved worker plugin exists or runs. */
+/** Defers loading the plugin worker runtime until the first worker is requested. */
 export class LazyPluginWorkerController {
   private controller: PluginWorkerController | null = null
   private loading: Promise<PluginWorkerController> | null = null
@@ -63,10 +63,14 @@ export class LazyPluginWorkerController {
     nextSpecs: ReadonlyMap<string, PluginWorkerSpawnSpec>,
     findPlugin?: (pluginKey: string) => ValidDiscoveredPlugin | null
   ): Promise<void> {
-    if (this.disposed || (nextSpecs.size === 0 && !this.controller && !this.loading)) {
+    if (this.disposed || (!this.controller && !this.loading)) {
       return
     }
     await (await this.load()).reconcile(nextSpecs, findPlugin)
+  }
+
+  diagnostics(pluginKey: string) {
+    return this.controller?.diagnostics(pluginKey) ?? null
   }
 
   reapIdle(): void {

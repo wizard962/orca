@@ -10,6 +10,8 @@ export function buildPluginWorkerSpawnSpec(
   if (!plugin.manifest.main) {
     throw new Error(`plugin ${plugin.pluginKey} has no worker entry`)
   }
+  const { hooks, statusBarItems, commands, panels, customEditors, events } =
+    plugin.manifest.contributes
   return {
     pluginKey: plugin.pluginKey,
     rootDir: plugin.rootDir,
@@ -19,7 +21,22 @@ export function buildPluginWorkerSpawnSpec(
     // Why not a dev folder's consent hash: that names only its manifest and recipes, not its code.
     reviewedContentHash: plugin.contentHash,
     ...(plugin.isDev ? { devRevision: plugin.devRevision ?? null, allowProposed: true } : {}),
-    ...(pluginNeedsResidentWorker(plugin.manifest) ? { keepWarm: true as const } : {}),
+    ...(pluginNeedsResidentWorker(plugin.manifest)
+      ? {
+          keepWarm: true as const,
+          residentReasons: [
+            ...(hooks.length ? ['hooks' as const] : []),
+            ...(statusBarItems.length ? ['statusBar' as const] : [])
+          ]
+        }
+      : {}),
+    commandOnly:
+      commands.some((command) => command.action === undefined) &&
+      !panels.length &&
+      !customEditors.length &&
+      !events.length &&
+      !hooks.length &&
+      !statusBarItems.length,
     grantedCapabilities
   }
 }

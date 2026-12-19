@@ -34,6 +34,8 @@ export type PluginWorkerHostCallExecutor = (
 export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
+  readonly idleRestartable?: boolean
+  getFirstCommandMs?(): number | undefined
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
   deliverEvent(event: PluginEventName, payload: unknown): void
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */

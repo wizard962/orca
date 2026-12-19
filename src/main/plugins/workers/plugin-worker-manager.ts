@@ -1,3 +1,4 @@
+import { PluginWorkerActivity } from './worker-supervision/plugin-worker-activity'
 import {
   PLUGIN_WORKER_IDLE_REAP_MS,
   PLUGIN_WORKER_MAX_ACTIVE_DEFAULT
@@ -7,16 +8,12 @@ import {
   type PluginRestartDecision,
   type PluginRunState
 } from './worker-supervision/plugin-supervisor'
-import type {
-  PluginWorkerHandle,
-  PluginWorkerHostCallExecutor
-} from './parent-process/plugin-host-process-types'
-import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
 import { PluginWorkerSlots } from './worker-supervision/plugin-worker-slot-pool'
 import {
   startPluginWorkerAttempt,
   type PluginWorkerAdmission,
-  type PluginWorkerFactory,
+  type PluginWorkerManagerOptions,
   type PluginWorkerSpawnSpec,
   type StartedPluginWorker
 } from './worker-supervision/plugin-worker-startup'
@@ -32,21 +29,7 @@ import {
 } from './worker-supervision/plugin-worker-lifecycle'
 import { PluginWorkerIdleClock } from './worker-supervision/plugin-worker-idle-clock'
 
-export type PluginWorkerManagerOptions = {
-  entryPath: string
-  maxActive?: number
-  idleReapMs?: number
-  workerFactory?: PluginWorkerFactory
-  executeHostCall: (
-    pluginKey: string,
-    method: string,
-    params: unknown,
-    signal?: AbortSignal
-  ) => ReturnType<PluginWorkerHostCallExecutor>
-  onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
-  log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
-  onWorkerStateChange: (pluginKey: string) => void
-}
+export type { PluginWorkerManagerOptions }
 
 type ActivationRecord = {
   spec: PluginWorkerSpawnSpec
@@ -61,7 +44,7 @@ export class PluginWorkerManager {
   private readonly activations = new Map<string, ActivationRecord>()
   private readonly known = new Map<string, PluginWorkerAdmission>()
   private readonly generations = new Map<string, number>()
-  private readonly stoppingWorkers = new Set<Promise<void>>()
+  private readonly activity = new PluginWorkerActivity()
   private readonly slots: PluginWorkerSlots
   private readonly idleClock: PluginWorkerIdleClock
   private disposed = false
@@ -74,6 +57,10 @@ export class PluginWorkerManager {
   /** The live worker, without starting one. */
   runningHandle(pluginKey: string): PluginWorkerHandle | null {
     return this.workers.get(pluginKey)?.handle ?? null
+  }
+
+  diagnostics(pluginKey: string, now = Date.now()) {
+    return this.activity.snapshot(pluginKey, this.workers.get(pluginKey), this.idleClock, now)
   }
 
   runState(pluginKey: string): PluginRunState {
@@ -113,6 +100,9 @@ export class PluginWorkerManager {
         break
       }
       if (pluginWorkerSpawnSpecsEqual(activeSpec, spec) && !pending?.controller.signal.aborted) {
+        if (existing) {
+          existing.lastAcquiredAt = Date.now()
+        }
         return existing?.handle ?? pending!.task
       }
       // Refresh may replace a dev manifest mid-activation, and an aborted activation must not be joined; cancel and recheck.
@@ -149,12 +139,28 @@ export class PluginWorkerManager {
     signal: AbortSignal,
     firstRestart?: Extract<PluginRestartDecision, { restart: true }>
   ): Promise<PluginWorkerHandle> {
+    // Register the activation before waiting so concurrent requests join it and revocation cancels it.
+    const stopping = this.activity.stoppingWorkers.get(spec.pluginKey)
+    if (stopping) {
+      await stopping
+      try {
+        this.throwIfCancelled(spec.pluginKey, generation, signal)
+      } catch (error) {
+        if (!this.isCancelled(spec.pluginKey, generation, signal)) {
+          this.known.delete(spec.pluginKey)
+          this.supervisor.reset(spec.pluginKey)
+          this.generations.delete(spec.pluginKey)
+        }
+        throw error
+      }
+    }
     const log = this.options.log(spec.pluginKey)
     return runPluginWorkerRestartLoop({
       signal,
       firstRestart,
       assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
       start: async () => {
+        const start = performance.now()
         const worker = await startPluginWorkerAttempt({
           spec,
           generation,
@@ -177,6 +183,7 @@ export class PluginWorkerManager {
           this.detachWorker(spec.pluginKey, worker)
           throw new Error(`worker exited immediately after ready (code ${earlyExit.code})`)
         }
+        this.activity.started(spec.pluginKey, performance.now() - start)
         this.supervisor.markRunning(spec.pluginKey)
         this.options.onWorkerStateChange(spec.pluginKey)
         return worker.handle
@@ -241,9 +248,11 @@ export class PluginWorkerManager {
     if (record) {
       this.workers.delete(pluginKey)
     }
+    this.activity.history.delete(pluginKey)
     this.supervisor.reset(pluginKey)
     this.known.delete(pluginKey)
     await Promise.all([
+      this.activity.stoppingWorkers.get(pluginKey),
       activation?.task.catch(() => undefined),
       record?.handle.dispose().catch(() => undefined)
     ])
@@ -257,17 +266,9 @@ export class PluginWorkerManager {
       this.known.delete(pluginKey)
       this.workers.delete(pluginKey)
       this.supervisor.markExited(pluginKey, { crashed: false })
+      this.activity.stopIdle(record, () => this.forgetGenerationIfIdle(pluginKey))
       this.options.log(pluginKey)('info', 'worker reaped after idle period')
       this.options.onWorkerStateChange(pluginKey)
-      const stopping = record.handle
-        .dispose()
-        .catch(() => undefined)
-        .finally(() => record.lease.release())
-      this.stoppingWorkers.add(stopping)
-      void stopping.then(() => {
-        this.stoppingWorkers.delete(stopping)
-        this.forgetGenerationIfIdle(pluginKey)
-      })
     }
   }
 
@@ -285,7 +286,8 @@ export class PluginWorkerManager {
     const workers = [...this.workers.values()]
     this.workers.clear()
     this.known.clear()
-    const stoppingWorkers = [...this.stoppingWorkers]
+    this.activity.history.clear()
+    const stoppingWorkers = [...this.activity.stoppingWorkers.values()]
     await Promise.all([
       ...stoppingWorkers,
       ...activations.map((activation) => activation.task.catch(() => undefined)),

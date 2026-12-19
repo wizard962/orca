@@ -29,9 +29,9 @@ import { LazyPluginWorkerController } from './workers/lazy-plugin-worker-control
 import { PluginServiceHousekeeping } from './development/plugin-service-housekeeping'
 import {
   collectApprovedWorkerSpecs,
+  hasReapablePlugin,
   isApprovedWorkerSpec
 } from './workers/worker-admission/plugin-worker-reconciliation'
-import type { PluginRunState } from './workers/worker-supervision/plugin-supervisor'
 import {
   isPluginApproved,
   livePluginActivationState,
@@ -218,7 +218,7 @@ export class PluginService {
       return
     }
     this.housekeeping.sync({
-      enabled,
+      enabled: enabled && (devPaths.length > 0 || next.some(hasReapablePlugin)),
       devPaths,
       reapIdle: () => this.workerController.reapIdle(),
       refresh: () => void this.refresh()
@@ -265,8 +265,9 @@ export class PluginService {
     )
   }
 
-  readonly workerState = (pluginKey: string): { state: PluginRunState; restarts: number } =>
-    this.workerController.state(pluginKey)
+  readonly workerDiagnostics = (key: string) => this.workerController.diagnostics(key)
+
+  readonly workerState = (pluginKey: string) => this.workerController.state(pluginKey)
 
   activationError(pluginKey: string): string | null {
     return (

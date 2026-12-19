@@ -1,10 +1,11 @@
+import { WORKER_METHODS } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import {
   pluginCancel,
   pluginRequest,
   type PluginEnvelope,
   type PluginErrorCode
 } from '../../../../shared/plugins/frames/plugin-protocol'
-import type { PluginWorkerRequestError } from './plugin-host-process-types'
+import type { PluginWorkerRequestError, PluginWorkerHandle } from './plugin-host-process-types'
 
 export type PendingCall = {
   resolve: (value: unknown) => void
@@ -66,4 +67,52 @@ export function sendPluginWorkerRequest(
     pending.set(callId, { resolve: settle(resolve), reject: settle(reject), timer })
     send(pluginRequest(callId, method, params))
   })
+}
+
+export function createWorkerRequestMethods(
+  requests: PluginWorkerRequestChannel,
+  invokeTimeoutMs: number
+): Pick<PluginWorkerHandle, 'invokeCommand' | 'requestFromPanel' | 'runHook'> & {
+  getFirstCommandMs(): number | undefined
+} {
+  let firstCommandMs: number | undefined
+  let firstCommand = true
+  return {
+    getFirstCommandMs: () => firstCommandMs,
+    invokeCommand(commandId, args) {
+      const start = firstCommand ? performance.now() : null
+      firstCommand = false
+      const result = sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.invokeCommand,
+        { commandId, args },
+        invokeTimeoutMs,
+        commandId
+      )
+      return start === null
+        ? result
+        : result.finally(() => {
+            firstCommandMs = performance.now() - start
+          })
+    },
+    requestFromPanel({ name, input, panel, timeoutMs, signal }) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.panelRequest,
+        { name, input, panel },
+        timeoutMs,
+        name,
+        signal
+      )
+    },
+    runHook(event, payload, timeoutMs) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.runHook,
+        { event, payload },
+        timeoutMs,
+        `hook ${event}`
+      )
+    }
+  }
 }
