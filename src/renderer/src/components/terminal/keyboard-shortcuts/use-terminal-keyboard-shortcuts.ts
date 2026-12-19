@@ -1,3 +1,4 @@
+import { isVettaActive } from '@/app-shell/workbench-mode/mode'
 import { useEffect } from 'react'
 import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
 import { createBareOrShiftOnlyKeybindingMatcher } from '@/hooks/app-commands/global-keybinding-fast-path'
@@ -43,7 +44,7 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       TAB_AND_EDITOR_ACTION_IDS
     )
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (canSkipPlainKeystroke(event, keybindings, NO_PLUGIN_COMMANDS)) {
+      if (isVettaActive() || canSkipPlainKeystroke(event, keybindings, NO_PLUGIN_COMMANDS)) {
         return
       }
       // The workbench stays mounted behind other pages; do not act on tabs the user cannot see.

@@ -18,7 +18,7 @@ export function workbenchQuickAction(): CmdJQuickAction {
     id: 'workbench.toggle',
     kind: 'action',
     title: translate('keybindings.title.workbenchToggle', 'Toggle Vetta workbench'),
-    description: 'Orca IDE ↔ Vetta',
+    description: translate('workbench.description', 'Orca IDE ↔ Vetta'),
     icon: PanelsTopLeft,
     verbKeywords: ['vetta', 'orca', 'workbench'],
     isAvailable: () =>

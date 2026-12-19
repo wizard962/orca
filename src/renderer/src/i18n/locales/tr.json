@@ -1,5 +1,8 @@
 {
   "workbench": {
+    "name": "Vetta",
+    "description": "Orca IDE ↔ Vetta",
+    "truncated": "Önizleme kısaltıldı",
     "sessions": "Sohbetler",
     "newChat": "Yeni sohbet",
     "return": "Orca IDE’ye dön",

@@ -1,5 +1,8 @@
 {
   "workbench": {
+    "name": "Vetta",
+    "description": "Orca IDE ↔ Vetta",
+    "truncated": "僅顯示檔案的前半部分",
     "sessions": "對話",
     "newChat": "新增對話",
     "return": "回到 Orca IDE",

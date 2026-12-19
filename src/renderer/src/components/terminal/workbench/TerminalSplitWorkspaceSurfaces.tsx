@@ -32,6 +32,7 @@ export function TerminalSplitWorkspaceSurfaces({
     workspaceSurfaces
   } = controller
   const retainChats = useWorkbenchPhase() === 'vetta'
+  const ideInteractive = activeView === 'terminal' && !retainChats
   // Every browser guest has this and TerminalSurface as ancestors; both must allow compositing for remote control to receive frames.
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!effectiveActiveLayout)
   if (!anyMountedWorktreeHasLayout) {
@@ -43,6 +44,8 @@ export function TerminalSplitWorkspaceSurfaces({
       : null
   return (
     <div
+      inert={!ideInteractive}
+      aria-hidden={!ideInteractive}
       className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${
         effectiveActiveLayout
           ? ''

@@ -40,9 +40,19 @@ it('routes the configured chord through deferred app command dispatch and releas
   expect(claimed).toBe(true)
   await new Promise((resolve) => requestAnimationFrame(resolve))
   expect(isVettaActive()).toBe(true)
-  expect(
-    workbenchCommands(new Map([['sidebar.left.toggle', () => true]])).has('sidebar.left.toggle')
-  ).toBe(false)
+  const commands = workbenchCommands(
+    new Map([
+      ['sidebar.left.toggle', () => true],
+      ['terminal.toggleNativeChat', () => true],
+      ['terminal.splitRight', () => true],
+      ['editor.save', () => true],
+      ['workspace.rename', () => true],
+      ['workspace.openBoard', () => true],
+      ['tab.newAgent', () => true],
+      ['terminal.paste', () => true]
+    ])
+  )
+  expect([...commands.keys()]).toEqual(['terminal.paste', 'workbench.toggle'])
   toggleWorkbenchMode()
   await new Promise((resolve) => requestAnimationFrame(resolve))
   expect(isVettaActive()).toBe(false)

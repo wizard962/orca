@@ -259,7 +259,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           onMouseDown={(event) => event.preventDefault()}
           onClick={toggleWorkbenchMode}
         >
-          Vetta
+          {t('workbench.name', 'Vetta')}
         </button>
       )}
       {/* Show shared workspace/page history wherever its shortcut is available. */}

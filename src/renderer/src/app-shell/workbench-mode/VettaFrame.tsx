@@ -7,7 +7,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
-import { MAC_TRAFFIC_LIGHTS_WIDTH } from '../chrome/app-window-chrome'
+import { hasMacTrafficLights, MAC_TRAFFIC_LIGHTS_WIDTH } from '../chrome/app-window-chrome'
 import {
   leaveWorkbench,
   setWorkbenchAvailable,
@@ -62,6 +62,7 @@ let lastSession: string | null = null
 function VettaFrame({ worktreeId, visible }: { worktreeId: string; visible: boolean }) {
   useVettaShortcuts(visible)
   const t = useTranslate()
+  const isFullScreen = useAppStoreKey('isFullScreen')
   const { entries, activeId } = useSessions(worktreeId)
   const [preferred, choose] = useState<string | null>(null)
   const [outlet, setOutlet] = useState<HTMLElement | null>(null)
@@ -82,7 +83,8 @@ function VettaFrame({ worktreeId, visible }: { worktreeId: string; visible: bool
       setNavigation(false)
     }
   }
-  const label = selected?.tab.customLabel || selected?.tab.label || 'Vetta'
+  const name = t('workbench.name', 'Vetta')
+  const label = selected?.tab.customLabel || selected?.tab.label || name
   return (
     <section
       hidden={!visible}
@@ -94,7 +96,7 @@ function VettaFrame({ worktreeId, visible }: { worktreeId: string; visible: bool
         data-window-controls-inset=""
         className="flex h-11 shrink-0 items-center gap-1 px-2"
         style={{
-          paddingLeft: MAC_TRAFFIC_LIGHTS_WIDTH,
+          paddingLeft: hasMacTrafficLights && !isFullScreen ? MAC_TRAFFIC_LIGHTS_WIDTH : undefined,
           paddingRight: 'calc(var(--window-controls-width, 0px) + 8px)'
         }}
       >
@@ -150,27 +152,26 @@ function VettaFrame({ worktreeId, visible }: { worktreeId: string; visible: bool
           {entries.map((entry) => {
             const key = conversation(entry)
             return (
-              <Button
+              <button
+                type="button"
                 key={key}
-                variant="ghost-inset"
-                size="sm"
                 aria-current={entry === selected}
                 data-current={entry === selected}
-                className="w-full justify-start text-sm font-normal data-[current=true]:bg-accent data-[current=true]:font-medium"
+                className="flex h-8 w-full cursor-pointer items-center rounded-md px-3 text-sm hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[current=true]:bg-accent data-[current=true]:font-medium"
                 onClick={() => {
                   choose(key)
                   closeMobileNavigation()
                 }}
               >
                 <span className="truncate">{entry.tab.customLabel || entry.tab.label}</span>
-              </Button>
+              </button>
             )
           })}
         </nav>
         <main ref={setOutlet} className="relative min-w-0 flex-1">
           {!selected && (
             <div className="mx-auto flex h-full w-fit flex-col items-center justify-center gap-3">
-              <h1 className="font-medium">Vetta</h1>
+              <h1 className="font-medium">{name}</h1>
               <NewChat worktreeId={worktreeId} onCreate={() => choose(null)} />
             </div>
           )}

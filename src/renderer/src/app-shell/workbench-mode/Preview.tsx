@@ -46,7 +46,13 @@ export function Preview({ worktreeId }: { worktreeId: string }) {
           failed()
           return
         }
-        setPreview({ id: file.id, content: result.content.slice(0, 100000) })
+        setPreview({
+          id: file.id,
+          content:
+            result.content.length > 100000
+              ? `${result.content.slice(0, 100000)}\n\n${t('workbench.truncated', 'Preview truncated')}`
+              : result.content
+        })
       })
       .catch(failed)
     return () => {

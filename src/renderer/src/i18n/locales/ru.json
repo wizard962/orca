@@ -1,5 +1,8 @@
 {
   "workbench": {
+    "name": "Vetta",
+    "description": "Orca IDE ↔ Vetta",
+    "truncated": "Показана только часть файла",
     "sessions": "Чаты",
     "newChat": "Новый чат",
     "return": "Вернуться в Orca IDE",

@@ -1,5 +1,8 @@
 {
   "workbench": {
+    "name": "Vetta",
+    "description": "Orca IDE ↔ Vetta",
+    "truncated": "プレビューは途中までです",
     "sessions": "チャット",
     "newChat": "新しいチャット",
     "return": "Orca IDE に戻る",
@@ -7,7 +10,7 @@
     "preview": "保存済みファイルのプレビュー",
     "noFiles": "Orca IDE でテキストファイルを開くと、ここに表示されます。",
     "noPreview": "プレビューできません",
-    "unavailable": "このワークスペースではチャットエージェントを利用できません。"
+    "unavailable": "このワークスペースではチャット Agent を利用できません。"
   },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",

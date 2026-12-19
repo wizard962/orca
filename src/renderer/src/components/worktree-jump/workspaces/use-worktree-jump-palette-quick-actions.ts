@@ -1,3 +1,4 @@
+import { isVettaActive } from '@/app-shell/workbench-mode/mode'
 import {
   useGitGraphScope,
   gitGraphSupport,
@@ -210,6 +211,7 @@ export function useWorktreeJumpPaletteQuickActions({
               .filter(
                 (action) =>
                   (action.id === 'git-graph' &&
+                    !isVettaActive() &&
                     context.activeWorktree &&
                     repos.find((repo) => repo.id === context.activeWorktree?.repoId)?.kind !==
                       'folder') ||

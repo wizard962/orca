@@ -1,3 +1,4 @@
+import { isIdeCommand } from './commands'
 import { useLayoutEffect } from 'react'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { hasModifier } from '../../../../shared/keybindings/parser'
@@ -11,15 +12,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shortcutPlatform } from '../chrome/app-window-chrome'
 
-const hiddenActions = KEYBINDING_DEFINITIONS.filter(
-  ({ id }) =>
-    id.startsWith('sidebar.') ||
-    id.startsWith('floating') ||
-    id.startsWith('tab.') ||
-    id.startsWith('terminal.split') ||
-    id === 'terminal.equalizePaneSizes' ||
-    id === 'terminal.expandPane'
-)
+const hiddenActions = KEYBINDING_DEFINITIONS.filter(({ id }) => isIdeCommand(id))
 export function useVettaShortcuts(visible: boolean) {
   const bindings = useAppStoreKey('keybindings')
   useLayoutEffect(() => {

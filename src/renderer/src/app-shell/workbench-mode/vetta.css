@@ -30,7 +30,7 @@
   & [data-native-chat-transcript-column] {
     padding-inline: 20px;
   }
-  & .bg-chat-user-surface {
+  & [data-native-chat-user-bubble] {
     margin-left: auto;
     max-width: 72%;
     border: 0;

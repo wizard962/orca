@@ -1,3 +1,4 @@
+import { shouldUseCssAnchorPositioning } from '@/components/tab-group/retained-pane/RetainedPaneHost'
 import { create } from 'zustand'
 import { useCallback, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -23,7 +24,10 @@ export function ChatPortal({
       if (!node) {
         return
       }
-      container.className = 'absolute inset-0 pointer-events-none'
+      // An extra containing block would put the sibling group anchor out of scope.
+      container.className = shouldUseCssAnchorPositioning()
+        ? 'contents'
+        : 'absolute inset-0 pointer-events-none'
       const parent = outlet ?? node
       parent.appendChild(container)
       return () => container.remove()
