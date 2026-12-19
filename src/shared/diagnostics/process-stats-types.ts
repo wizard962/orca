@@ -104,6 +104,8 @@ export type MemorySnapshot = {
   host: HostMemory
   /** Per-process byte metric used by app, session, worktree, history, and totalMemory values. */
   processMemoryMetric: ProcessMemoryMetric
+  /** Age of the macOS footprint source at collection, before transport. */
+  footprint?: { source: 'helper' | 'top'; ageMs: number }
   /** Committed-byte metric; absent on older hosts or unsupported captures means unknown, never zero. */
   processCommitMetric?: ProcessCommitMetric
   /** Sum of app + browser processes + agent processes + all tracked worktree sessions + teammates. Percent of a single core, so may exceed 100 on multi-core machines. */

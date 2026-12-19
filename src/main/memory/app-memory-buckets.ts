@@ -25,7 +25,18 @@ export function bucketElectronMetrics(processIndex: ProcIndex): AppBucketsRaw {
   const other = { cpu: 0, memory: 0, privateMemory: 0 }
 
   const electronPids = new Set<number>()
-  for (const proc of getAppEnvironment().getAppMetrics()) {
+  const metrics = getAppEnvironment().getAppMetrics()
+  const self = metrics.length === 0 ? processIndex.byPid.get(process.pid) : undefined
+  if (self) {
+    main.cpu = self.cpu
+    main.memory = self.memory
+    main.privateMemory = clampMemoryMetric(self.privateMemory)
+    electronPids.add(self.pid)
+  }
+  for (const proc of metrics) {
+    if (electronPids.has(proc.pid)) {
+      continue
+    }
     electronPids.add(proc.pid)
     const cpu = clampMemoryMetric(proc.cpu?.percentCPUUsage)
     const memoryBytes = electronMetricMemoryBytes(proc, processIndex)

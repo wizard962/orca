@@ -302,6 +302,8 @@ export function getLivePaneMemoryProfileCounts(): Record<string, number> {
   const paneScale = sampledPanes === 0 ? 0 : estPanes / sampledPanes
   return {
     managers: liveManagers.size,
+    visibleManagers: visibleManagers.size,
+    hiddenManagers: liveManagers.size - visibleManagers.size,
     estPanes,
     estBufferKB: Math.round((sampledBufferBytes * paneScale) / BYTES_PER_KILOBYTE)
   }

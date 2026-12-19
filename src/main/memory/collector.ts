@@ -99,9 +99,10 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const {
     app: appBuckets,
     browser: browserProcesses,
-    hasBrowserProcesses
+    hasBrowserProcesses,
+    claimedPids
   } = readElectronAppMetrics(getAppEnvironment(), processIndex)
-  const claimed = new Set<number>()
+  const claimed = new Set(claimedPids)
   const registered = partitionRegisteredPtys()
   // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
   const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>
@@ -261,6 +262,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     ...(hasBrowserProcesses ? { browserProcesses } : {}),
     host,
     processMemoryMetric: processIndex.memoryMetric,
+    ...(processIndex.footprint ? { footprint: processIndex.footprint } : {}),
     ...snapshotCommitFields(
       hasPrivateMemory,
       clampMemoryMetric(appBuckets.privateMemory) +

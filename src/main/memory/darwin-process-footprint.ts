@@ -28,7 +28,11 @@ type FootprintSource = {
   parse: (stdout: string) => Map<number, number>
 }
 
-let cache: { sampledAt: number; footprints: ReadonlyMap<number, number> } | null = null
+let cache: {
+  source: 'helper' | 'top'
+  sampledAt: number
+  footprints: ReadonlyMap<number, number>
+} | null = null
 let inflight: Promise<ReadonlyMap<number, number> | null> | null = null
 let helperInstalled: boolean | undefined
 let helperRetryAt = 0
@@ -100,6 +104,16 @@ async function currentSource(now: number): Promise<FootprintSource> {
   return TOP_SOURCE
 }
 
+export function footprintProvenance(
+  footprints: ReadonlyMap<number, number>,
+  now = performance.now()
+): { source: 'helper' | 'top'; ageMs: number } | undefined {
+  if (cache?.footprints !== footprints) {
+    return undefined
+  }
+  return { source: cache.source, ageMs: Math.max(0, now - cache.sampledAt) }
+}
+
 function recentSample(now: number): ReadonlyMap<number, number> | null {
   return cache && now - cache.sampledAt <= MAX_SAMPLE_AGE_MS ? cache.footprints : null
 }
@@ -131,7 +145,7 @@ async function sampleFootprints(
 ): Promise<ReadonlyMap<number, number> | null> {
   const footprints = await runSource(source)
   if (footprints) {
-    cache = { sampledAt: now(), footprints }
+    cache = { source: source === TOP_SOURCE ? 'top' : 'helper', sampledAt: now(), footprints }
     return footprints
   }
   if (source !== TOP_SOURCE) {

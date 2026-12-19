@@ -88,6 +88,19 @@ describe('bucketElectronMetrics', () => {
     expect(result.browser).toEqual({ cpu: 0, memory: 0, privateMemory: 250_000_000 })
   })
 
+  it('counts one headless server and only one copy of a daemon reported twice', () => {
+    const index = makeProcIndex([
+      { pid: process.pid, memory: 200, cpu: 3 },
+      { pid: 42, memory: 80 }
+    ])
+    const headless = readElectronAppMetrics({ getAppMetrics: () => [] }, index)
+    expect(headless.app.main).toEqual({ cpu: 3, memory: 200 })
+    const metric = { pid: 42, type: 'Utility' }
+    const buckets = bucketElectronMetrics([metric, metric], index, new Set(), 42)
+    expect(buckets.app.memory).toBe(80)
+    expect([...buckets.claimedPids]).toEqual([42])
+  })
+
   it('skips getBrowserRendererPids on headless Node hosts with empty app metrics', () => {
     const getBrowserRendererPids = vi.fn(() => new Set([99]))
     const result = readElectronAppMetrics(
