@@ -14,6 +14,7 @@ import {
   clearPushTargetStatusCacheForWorktrees,
   invalidateGitUpstreamStatusReads
 } from './upstream/upstream'
+import { invalidateConfigReads } from './input-stamps/stamped-git-config'
 import { clearSubmodulePathsCache } from './submodules/submodule-paths'
 import { invalidateMutableGitCatFileBatchWorkers } from './diffs/git-cat-file-batch-pool'
 import { resolvedUpstreamNameCache } from './upstream/resolved-upstream-name-cache'
@@ -40,6 +41,7 @@ export const statusReadLeaseOwner = new GitStatusReadLeaseOwner<GitStatusResult>
 // Clear every read cache so post-mutation calls cannot join stale pre-mutation reads.
 export function invalidateGitReadCaches(): void {
   gitDiffReadDedupe.clear()
+  invalidateConfigReads()
   settledDiffCache.clear()
   settledNumstatCache.clear()
   statusReadLeaseOwner.invalidate()

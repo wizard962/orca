@@ -192,11 +192,12 @@ export async function resolveEffectiveGitUpstream(
 
 export async function getEffectiveGitUpstreamStatus(
   execGit: GitCommandRunner,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  statusBranchName?: string
 ): Promise<GitUpstreamStatus> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   const [currentBranchName, configured] = await Promise.all([
-    getGitCurrentBranchName(runGit),
+    statusBranchName ?? getGitCurrentBranchName(runGit),
     getConfiguredUpstream(runGit)
   ])
   const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)

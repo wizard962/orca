@@ -1,3 +1,5 @@
+import { startGitSpan } from '../../../observability/instrumentation'
+import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import type { ChildProcess } from 'node:child_process'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
@@ -20,6 +22,23 @@ import {
 export type BatchChildProcess = ChildProcess | WorkerThreadChildProcess
 
 export function spawnBatchChild(
+  command: ResolvedCommand,
+  env: NodeJS.ProcessEnv | undefined,
+  admissionTier?: GitRuntimeOptions['admissionTier']
+): { child: BatchChildProcess; ownedPosixGroup: boolean } {
+  const span = startGitSpan({ args: ['cat-file', '--batch'], admissionTier })
+  span.setAttribute('git.batch_spawn', true)
+  try {
+    const spawned = launchBatchChild(command, env)
+    span.end()
+    return spawned
+  } catch (error) {
+    span.fail(error instanceof Error ? error : new Error('batch spawn failed'))
+    throw error
+  }
+}
+
+function launchBatchChild(
   command: ResolvedCommand,
   env: NodeJS.ProcessEnv | undefined
 ): { child: BatchChildProcess; ownedPosixGroup: boolean } {

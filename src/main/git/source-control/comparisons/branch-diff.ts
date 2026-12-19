@@ -1,3 +1,4 @@
+import { withRepositoryGitCause } from '../../repository-git-cause'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
@@ -29,7 +30,13 @@ export async function getBranchDiff(
       args.oldPath ?? null,
       ...gitDiffReadOptionsKey(args.filePath, options)
     ]),
-    () => loadBranchDiff(worktreePath, args, options)
+    () =>
+      withRepositoryGitCause(
+        worktreePath,
+        options,
+        { family: 'diff', reason: 'branch-diff', cache: 'miss' },
+        () => loadBranchDiff(worktreePath, args, options)
+      )
   )
 }
 
