@@ -1,5 +1,4 @@
 import { _electron as electron } from '@stablyai/playwright-test'
-import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join, resolve, dirname, basename } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -15,6 +14,7 @@ import {
 } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-chat-memory.mjs'
 import {
   appMemorySoakOnce,
+  sendTurn,
   showChat
 } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-app-memory-soak.mjs'
 import {
@@ -23,6 +23,7 @@ import {
   writeClaudeStub
 } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-launch-burst.mjs'
 import { platformMemory } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-platform-memory.mjs'
+import { closeStartupDialogs } from '../../../../config/scripts/performance/fleet-gate/fleet-gate-scenarios.mjs'
 import { parking } from './parking.mjs'
 import { bounds, read, save } from './scenarios.mjs'
 
@@ -107,36 +108,8 @@ async function launchCopy({ userDataDir, label, extraEnv }) {
 }
 
 async function send(page, sessionId, text) {
-  const method = 'agentSession.send'
-  const fence = await page.evaluate(async (id) => {
-    const { result } = await window.api.runtime.call({
-      method: 'agentSession.history',
-      params: { sessionId: id, direction: 'tail', limit: 1 }
-    })
-    return result?.page?.fence ?? result?.fence
-  }, sessionId)
-  if (!Number.isFinite(fence)) {
-    throw new Error('Missing history fence')
-  }
-  // Keys are in canonical order for the mutation envelope.
-  const fields = {
-    body: { blocks: [{ kind: 'text', text }], kind: 'message', role: 'user' },
-    delivery: 'queue-if-active'
-  }
-  const payloadFingerprint = createHash('sha256')
-    .update(JSON.stringify({ fields, method, sessionId }))
-    .digest('hex')
-  const envelope = {
-    sessionId,
-    clientOperationId: randomUUID(),
-    expectedRuntimeFence: fence,
-    payloadFingerprint
-  }
-  const reply = await page.evaluate((request) => window.api.runtime.call(request), {
-    method,
-    params: { envelope, ...fields }
-  })
-  if (!reply.ok || reply.result?.ok === false) {
+  const refusal = await sendTurn(page, sessionId, text)
+  if (refusal !== null) {
     throw new Error('Turn refused')
   }
 }
@@ -148,9 +121,37 @@ async function stream() {
   const { app, page, close } = await launchCopy({ userDataDir, label: 'stream' })
   try {
     await pointClaudeAtStub(page, stub.command)
+    await sleep(15000)
+    const incomplete = []
+    await closeStartupDialogs(page, incomplete)
+    if (incomplete.length) {
+      throw new Error(incomplete.join(', '))
+    }
     const { sessions } = await createChatBurst(page, 1, 0, 'long-reply 1')
     const session = sessions[0]
-    if (!session || !(await showChat(page, session, 30000))) {
+    if (!session) {
+      throw new Error('Chat was not created')
+    }
+    // A runtime-created session can exist before the renderer has a tab for it.
+    await page.evaluate(({ worktreeId, sessionId }) => {
+      const state = window.__store.getState()
+      state.setActiveView('terminal')
+      state.setActiveWorktree(worktreeId)
+      const current = window.__store.getState()
+      const tabs = current.unifiedTabsByWorktree[worktreeId] ?? []
+      if (!tabs.some((tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId)) {
+        current.createUnifiedTab(worktreeId, 'agent-session', {
+          id: `structured-agent-session-${sessionId}`,
+          entityId: sessionId,
+          executionHostId: 'local',
+          agentSessionAgent: 'claude',
+          label: 'Claude',
+          activate: true
+        })
+      }
+      window.__store.getState().setActiveTabType('agent-session', worktreeId)
+    }, session)
+    if (!(await showChat(page, session, 30000))) {
       throw new Error('Chat did not mount')
     }
     const { sessionId } = session

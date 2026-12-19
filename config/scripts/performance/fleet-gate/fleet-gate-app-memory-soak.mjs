@@ -255,7 +255,7 @@ export async function showChat(page, { sessionId, worktreeId }, waitMs = SHOW_WA
 }
 
 /** A follow-up user turn through the same mutation envelope the composer sends; null when sent, else the refusal. */
-async function sendTurn(page, sessionId, text) {
+export async function sendTurn(page, sessionId, text) {
   return page.evaluate(
     async ({ session, prompt }) => {
       const canon = (value) =>
