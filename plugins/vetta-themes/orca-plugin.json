@@ -1,0 +1,60 @@
+{
+  "manifestVersion": 2,
+  "id": "vetta-themes",
+  "name": "Vetta Themes",
+  "version": "1.0.0",
+  "execution": "data",
+  "description": "Nine OpenVetta palettes for Orca, including Mono, Classic, Paper, Rosé Pine and Sakura.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "contributes": {
+    "themes": [
+      {
+        "id": "vetta-mono-light",
+        "title": "Vetta Mono Light",
+        "path": "themes/vetta-mono-light.json"
+      },
+      {
+        "id": "vetta-mono-dark",
+        "title": "Vetta Mono Dark",
+        "path": "themes/vetta-mono-dark.json"
+      },
+      {
+        "id": "vetta-classic-light",
+        "title": "Vetta Classic Light",
+        "path": "themes/vetta-classic-light.json"
+      },
+      {
+        "id": "vetta-classic-dark",
+        "title": "Vetta Classic Dark",
+        "path": "themes/vetta-classic-dark.json"
+      },
+      {
+        "id": "vetta-paper-light",
+        "title": "Vetta Paper Light",
+        "path": "themes/vetta-paper-light.json"
+      },
+      {
+        "id": "vetta-rose-pine-light",
+        "title": "Vetta Rosé Pine Light",
+        "path": "themes/vetta-rose-pine-light.json"
+      },
+      {
+        "id": "vetta-rose-pine-dark",
+        "title": "Vetta Rosé Pine Dark",
+        "path": "themes/vetta-rose-pine-dark.json"
+      },
+      {
+        "id": "vetta-sakura-light",
+        "title": "Vetta Sakura Light",
+        "path": "themes/vetta-sakura-light.json"
+      },
+      {
+        "id": "vetta-sakura-dark",
+        "title": "Vetta Sakura Dark",
+        "path": "themes/vetta-sakura-dark.json"
+      }
+    ]
+  }
+}
