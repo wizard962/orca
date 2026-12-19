@@ -1,3 +1,4 @@
+import { parseBatchTree } from './git-batch-tree-proof'
 import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
@@ -156,7 +157,7 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       expect(linkedRes.buffer.toString('utf8')).toBe('v1-content\n')
     }
 
-    // Fresh (<2s) index falls back safely so same-tick external writes can never serve stale blobs.
+    // A fresh index can only be shared by reads already underway at spawn.
     // Anchor fake clock directly to the index timestamp so slow CI runners cannot settle it early.
     const indexStat = statSync(join(dir, '.git', 'index'))
     const indexNewestMs = Math.max(indexStat.mtimeMs, indexStat.ctimeMs)
@@ -169,7 +170,25 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       maxBytes: 1024,
       options: {}
     })
-    expect(freshIdx.kind).toBe('fallback')
+    expect(freshIdx).toEqual({ kind: 'blob', buffer: Buffer.from('v1-content\n') })
+    writeFileSync(join(dir, 'with space.txt'), 'v2-content\n')
+    git(dir, ['add', 'with space.txt'])
+    const freshReads = await Promise.all(
+      [':with space.txt', ':raw.bin'].map((spec) =>
+        tryReadGitBlobFromBatchPool({
+          worktreePath: dir,
+          oid: undefined,
+          spec,
+          maxBytes: 1024,
+          options: {}
+        })
+      )
+    )
+    expect(freshReads).toEqual([
+      { kind: 'blob', buffer: Buffer.from('v2-content\n') },
+      { kind: 'blob', buffer: binBytes }
+    ])
+    git(dir, ['reset', '-q', 'HEAD', '--', 'with space.txt'])
 
     // Settled (>=2s) index pools and immediately sees subsequent staged changes after re-stamp.
     vi.setSystemTime(indexNewestMs + 5_000)
@@ -346,7 +365,7 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
     expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
     expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
-    expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
+    expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'verify-entry' } })
     expect(parser.step(1024)).toEqual({
       kind: 'resolved',
       outcome: { kind: 'blob', buffer: Buffer.alloc(0) }
@@ -444,4 +463,23 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     git(dir, ['update-ref', '-d', 'refs/remotes/origin/develop'])
     expect(await readDefaultBaseRefWithLocalGit({ cwd: dir })).toBe('main')
   })
+})
+
+it('validates complete SHA-1 and SHA-256 tree records before proving absence', () => {
+  for (const width of [20, 32]) {
+    const bytes = Buffer.concat([
+      Buffer.from('100644 first\0'),
+      Buffer.alloc(width, 0x1a),
+      Buffer.from('160000 a b\0'),
+      Buffer.alloc(width, 0x2b)
+    ])
+    expect(parseBatchTree(bytes, width)).toEqual(
+      new Map([
+        ['first', null],
+        ['a b', '2b'.repeat(width)]
+      ])
+    )
+    expect(parseBatchTree(bytes.subarray(0, -1), width)).toBeNull()
+    expect(parseBatchTree(Buffer.concat([bytes, bytes]), width)).toBeNull()
+  }
 })

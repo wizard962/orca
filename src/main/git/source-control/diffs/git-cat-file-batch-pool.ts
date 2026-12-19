@@ -1,3 +1,4 @@
+import { readBatchTreeProof } from './git-batch-tree-proof'
 import { tmpdir } from 'node:os'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -14,22 +15,13 @@ import {
   noteWslGitFailure,
   routeLocalGitOptions
 } from '../../command-runner/host-routing/local-git-runtime-route'
-import {
-  canProveUnchangedByStamp,
-  readHeadAndIndexStampForGitDir
-} from '../input-stamps/worktree-diff-stamp'
-import { findEnclosingGitDir, hasRelocatingGitEnv } from '../resolve-git-dir'
-import {
-  clearVerifiedGitDirCache,
-  readFixedOidReplaceSafeStamp,
-  verifyWorktreeGitDirOwnership,
-  withDeadlineAndSignal
-} from './git-cat-file-batch-ownership'
+import { canProveUnchangedByStamp } from '../input-stamps/worktree-diff-stamp'
+import { hasRelocatingGitEnv } from '../resolve-git-dir'
+import { clearVerifiedGitDirCache, verifyBatchTarget } from './git-cat-file-batch-ownership'
 import { GitCatFileBatchWorker, type BatchBlobOutcome } from './git-cat-file-batch-worker'
 
 const MAX_POOLED_WORKERS = 6
 const TERMINATE_WAIT_MS = 2_000
-const HOST_FS_PROBE_DEADLINE_MS = 2_000
 const IMMUTABLE_HEX_OID_RE = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i
 const UNSAFE_BATCH_SPEC_RE = /[\r\n\0]/
 const RELATIVE_CWD_SPEC_RE = /:\.\.?\//
@@ -37,6 +29,7 @@ const RELATIVE_CWD_SPEC_RE = /:\.\.?\//
 const workers = new Map<string, GitCatFileBatchWorker>()
 // Track both pooled and draining workers until their process closes so exit cleanup never orphans detached git.
 const liveWorkers = new Set<GitCatFileBatchWorker>()
+let freshBatchGeneration = 0
 let mutablePoolGeneration = 0
 let terminationGeneration = 0
 let suspensionDepth = 0
@@ -155,6 +148,7 @@ export async function tryReadGitBlobFromBatchPool(params: {
   worktreePath: string
   oid: string | undefined
   spec: string
+  verifyTreeEntry?: boolean
   maxBytes: number
   options: GitRuntimeOptions
 }): Promise<BatchBlobOutcome> {
@@ -168,6 +162,7 @@ export async function tryReadGitBlobFromBatchPool(params: {
     return { kind: 'fallback' }
   }
   const isImmutableOid = oid !== undefined && IMMUTABLE_HEX_OID_RE.test(oid)
+  const freshBatch = freshBatchGeneration
   const mutableGenBefore = mutablePoolGeneration
   const termGenBefore = terminationGeneration
   let failureDistro: string | undefined
@@ -197,41 +192,17 @@ export async function tryReadGitBlobFromBatchPool(params: {
       await admitWslGit(failureDistro ? { ...routed, wslDistro: failureDistro } : routed)
     }
 
-    const hostProbe = <T>(promise: Promise<T>): Promise<T | null> =>
-      withDeadlineAndSignal(promise, HOST_FS_PROBE_DEADLINE_MS, options.signal, null)
-    // Single gitdir/commondir lookup feeds both mutable stamping and --git-dir spawning to avoid pointer-edit skew.
-    const located =
-      !effectiveWsl && !RELATIVE_CWD_SPEC_RE.test(spec)
-        ? await hostProbe(findEnclosingGitDir(worktreePath, {}))
-        : null
-    if ((!isImmutableOid || (process.platform === 'win32' && !effectiveWsl)) && !located) {
+    const target = await verifyBatchTarget(
+      worktreePath,
+      routed,
+      isImmutableOid,
+      effectiveWsl,
+      RELATIVE_CWD_SPEC_RE.test(spec)
+    )
+    if (!target) {
       return { kind: 'fallback' }
     }
-
-    const mutableStamp =
-      !isImmutableOid && located
-        ? await hostProbe(readHeadAndIndexStampForGitDir(located.gitDir))
-        : null
-    if (!isImmutableOid && (!mutableStamp || !canProveUnchangedByStamp(mutableStamp))) {
-      return { kind: 'fallback' }
-    }
-
-    const fixedOidReplaceStamp =
-      isImmutableOid && located
-        ? await hostProbe(readFixedOidReplaceSafeStamp(located.commonDir))
-        : null
-    if (isImmutableOid && !effectiveWsl && located && fixedOidReplaceStamp === null) {
-      return { kind: 'fallback' }
-    }
-    if (
-      !effectiveWsl &&
-      located &&
-      !(await verifyWorktreeGitDirOwnership(worktreePath, located, routed))
-    ) {
-      return { kind: 'fallback' }
-    }
-
-    const targetGitDir = located ? (isImmutableOid ? located.commonDir : located.gitDir) : null
+    const { mutableStamp, fixedOidReplaceStamp, targetGitDir } = target
     const baseArgs = targetGitDir
       ? [
           '--no-optional-locks',
@@ -270,7 +241,13 @@ export async function tryReadGitBlobFromBatchPool(params: {
 
     const spawnCommand = !resolved.wsl && targetGitDir ? { ...resolved, cwd: tmpdir() } : resolved
 
-    const bucket = isImmutableOid ? 'imm' : 'mut'
+    // Only reads already in progress before spawn may share an index too recent to revalidate.
+    const freshIndex = mutableStamp && !canProveUnchangedByStamp(mutableStamp)
+    const unc = worktreePath.startsWith('\\\\') || worktreePath.startsWith('//')
+    if (freshIndex && (oid !== undefined || unc)) {
+      return { kind: 'fallback' }
+    }
+    const bucket = freshIndex ? `fresh-${freshBatch}` : isImmutableOid ? 'imm' : 'mut'
     const key = `${bucket}::${JSON.stringify([spawnCommand.binary, spawnCommand.cwd ?? '', spawnCommand.args, fixedOidReplaceStamp ?? ''])}`
 
     let worker = workers.get(key)
@@ -298,6 +275,9 @@ export async function tryReadGitBlobFromBatchPool(params: {
       if (!evictIdleWorkersForCapacity()) {
         return { kind: 'fallback' }
       }
+      if (freshIndex) {
+        freshBatchGeneration++
+      }
       ensureProcessExitCleanup()
       const created = new GitCatFileBatchWorker(
         spawnCommand,
@@ -311,14 +291,29 @@ export async function tryReadGitBlobFromBatchPool(params: {
         },
         () => {
           liveWorkers.delete(created)
-        }
+        },
+        options.admissionTier
       )
       liveWorkers.add(created)
       workers.set(key, created)
       worker = created
     }
 
-    return await worker.request(spec, maxBytes, options.signal)
+    const result = await worker.request(spec, maxBytes, options.signal)
+    if (freshIndex && worker.isIdle) {
+      worker.closeGracefully()
+    }
+    if (
+      result.kind === 'verify-entry' &&
+      params.verifyTreeEntry &&
+      !unc &&
+      isImmutableOid &&
+      targetGitDir &&
+      !effectiveWsl
+    ) {
+      return await readBatchTreeProof(worker, oid, spec, options.signal)
+    }
+    return result.kind === 'tree' || result.kind === 'verify-entry' ? { kind: 'fallback' } : result
   } catch (error) {
     if (failureDistro) {
       noteWslGitFailure({ wslDistro: failureDistro }, error)

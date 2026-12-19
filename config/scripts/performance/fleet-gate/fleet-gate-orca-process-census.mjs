@@ -1,5 +1,6 @@
 // Orca's own processes on Linux for the memory soak: which processes belong to one copy, and one trusted sample.
 import fs from 'node:fs'
+import { parseRollup, processLedgers } from './fleet-gate-process-ledger.mjs'
 
 // A process that vanished mid-read; other read errors are judged by whether the process was already counted.
 const GONE = new Set(['ENOENT', 'ESRCH'])
@@ -42,18 +43,25 @@ export const linuxProc = {
     ),
   /** The path with every symlink resolved, as /proc reports an executable, or null when it doesn't exist. */
   realpath: (path) => readOrNull(() => fs.realpathSync(path)),
-  /** Proportional set size plus swapped share in MB, or null once the process is gone. */
-  pssMb: (pid) =>
+  // Only classify a known fork entry. Never keep argv in the inventory.
+  nodeType: (pid) =>
     readOrNull(() => {
-      const rollup = fs.readFileSync(`/proc/${String(pid)}/smaps_rollup`, 'utf8')
-      const kb = (field) =>
-        Number(new RegExp(`^${field}:\\s+(\\d+)`, 'm').exec(rollup)?.[1] ?? Number.NaN)
-      const mb = (kb('Pss') + (kb('SwapPss') || 0)) / 1024
-      if (!Number.isFinite(mb)) {
-        throw Object.assign(new Error(`no Pss for ${String(pid)}`), { code: 'ENODATA' })
+      const args = fs.readFileSync(`/proc/${String(pid)}/cmdline`, 'utf8').split('\0')
+      for (const arg of args.slice(1)) {
+        if (arg.endsWith('/plugin-host-entry.js')) {
+          return 'PluginWorker'
+        }
+        if (arg.endsWith('/daemon-entry.js')) {
+          return 'Daemon'
+        }
+        if (arg.endsWith('/backend-entry.js')) {
+          return 'Backend'
+        }
       }
-      return mb
-    })
+      return 'Node'
+    }),
+  memory: (pid) =>
+    readOrNull(() => parseRollup(fs.readFileSync(`/proc/${String(pid)}/smaps_rollup`, 'utf8')))
 }
 
 export class CensusUnsure extends Error {}
@@ -110,7 +118,7 @@ export class LinuxOrcaCensus {
   }
 
   /** This copy's unlisted processes as { pid, type, start }. */
-  discover({ mainPid, listed, providerExe, home }) {
+  discover({ mainPid, listed, providerExe, home, includeExternal = false }) {
     const electronExe = this.live(mainPid) ? this.proc.exe(mainPid) : null
     if (!electronExe) {
       throw new CensusUnsure(`main ${String(mainPid)} is not readable`)
@@ -170,6 +178,34 @@ export class LinuxOrcaCensus {
     for (const [pid, { start }] of found) {
       this.known.set(pid, start)
     }
+    if (!includeExternal) {
+      return [...found].map(([pid, entry]) => ({ pid, ...entry }))
+    }
+    // Preserve the gate's own-process boundary while reporting the whole descendant tree separately.
+    const children = new Map()
+    for (const [pid, { ppid }] of stats) {
+      if (!children.has(ppid)) {
+        children.set(ppid, [])
+      }
+      children.get(ppid).push(pid)
+    }
+    const queue = [mainPid, ...listed, ...found.keys()]
+    const seen = new Set(queue)
+    for (const parent of queue) {
+      for (const pid of children.get(parent) ?? []) {
+        if (seen.has(pid)) {
+          continue
+        }
+        seen.add(pid)
+        queue.push(pid)
+        const role = found.get(parent)?.type
+        found.set(pid, {
+          start: stats.get(pid).start,
+          type: role === 'ProviderExec' || role === 'Terminal' ? 'Terminal' : 'Unknown',
+          external: true
+        })
+      }
+    }
     return [...found].map(([pid, entry]) => ({ pid, ...entry }))
   }
 }
@@ -186,11 +222,20 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
     // /proc reports an executable's resolved path, so a symlink on the way to the launch path must be resolved too;
     // a missing file can't be running, so its unresolved path is kept.
     const resolvedProviderExe = proc.realpath(providerExe) ?? providerExe
-    const found = census.discover({ mainPid, listed, providerExe: resolvedProviderExe, home })
-    processes = [
-      ...metrics.map(({ pid, type }) => ({ pid, type, start: proc.stat(pid)?.start })),
-      ...found
-    ]
+    const found = census.discover({
+      mainPid,
+      listed,
+      providerExe: resolvedProviderExe,
+      home,
+      includeExternal: true
+    })
+    const first = new Map()
+    for (const { pid, type } of metrics) {
+      if (!first.has(pid)) {
+        first.set(pid, { pid, type, start: proc.stat(pid)?.start })
+      }
+    }
+    processes = [...first.values(), ...found]
   } catch (error) {
     if (error instanceof CensusUnsure || (error?.code && !GONE.has(error.code))) {
       return { dropped: String(error.message) }
@@ -198,12 +243,20 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
     throw error
   }
   const byType = {}
+  const inventory = []
   let total = 0
   for (const entry of processes) {
-    let mb
+    let memory
     try {
-      mb = entry.start === undefined ? null : proc.pssMb(entry.pid)
+      if (entry.type === 'Node' && proc.nodeType) {
+        entry.type = proc.nodeType(entry.pid) ?? 'Unknown'
+      }
+      memory = entry.start === undefined ? null : proc.memory(entry.pid)
     } catch (error) {
+      if (entry.external) {
+        inventory.push(entry)
+        continue
+      }
       return {
         dropped: `memory of ${String(entry.pid)} unreadable: ${String(error?.code ?? error)}`
       }
@@ -212,12 +265,28 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
     try {
       after = proc.stat(entry.pid)
     } catch (error) {
+      if (entry.external) {
+        inventory.push(entry)
+        continue
+      }
       return {
         dropped: `identity of ${String(entry.pid)} unreadable: ${String(error?.code ?? error)}`
       }
     }
-    if (mb === null || after?.start !== entry.start) {
+    const mb = memory?.chargedMb
+    if (!Number.isFinite(mb) || after?.start !== entry.start) {
+      if (entry.external) {
+        inventory.push(entry)
+        continue
+      }
+      if (memory && !Number.isFinite(mb)) {
+        return { dropped: `missing Pss or SwapPss for ${String(entry.pid)}` }
+      }
       return { dropped: `process ${String(entry.pid)} exited or was replaced mid-sample` }
+    }
+    inventory.push({ ...entry, ...memory })
+    if (entry.external) {
+      continue
     }
     byType[entry.type] = (byType[entry.type] ?? 0) + mb
     total += mb
@@ -225,8 +294,10 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
   return {
     sample: {
       totalMb: Math.round(total),
-      processes: processes.length,
+      ledger: processLedgers(inventory, 'pssMb')[0],
+      processes: processes.filter((p) => !p.external).length,
       processSet: processes
+        .filter((p) => !p.external)
         .map(({ pid, start }) => `${String(pid)}@${String(start)}`)
         .sort()
         .join(','),

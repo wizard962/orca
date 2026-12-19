@@ -416,7 +416,6 @@ describe('lazy main-process plugin startup invariants', () => {
       store,
       isPackaged: false,
       requestBundledPluginBootstrap: vi.fn(),
-      requestOfficialMarketplaceSeed: vi.fn(),
       refreshKillList: vi.fn(),
       syncKillListPeriodicRefresh: vi.fn(),
       autoUpdateStartup

@@ -4,7 +4,8 @@ import {
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   WORKER_EVENTS
 } from '../../../../shared/plugins/workers/plugin-host-protocol'
-import { pluginEvent } from '../../../../shared/plugins/frames/plugin-protocol'
+import type { PluginWorkerOrcaApi } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import { pluginEvent, type PluginEnvelope } from '../../../../shared/plugins/frames/plugin-protocol'
 
 function initRuntime(pluginModule: { default: () => unknown; deactivate: () => unknown }) {
   const exit = vi.fn()
@@ -83,4 +84,32 @@ describe('plugin worker runtime shutdown', () => {
     await shutdown
     expect(exit).toHaveBeenCalledExactlyOnceWith(0)
   })
+})
+
+it('withdraws early idle consent when a command worker later subscribes', async () => {
+  const messages: PluginEnvelope[] = []
+  let subscribe!: () => void
+  const runtime = createPluginWorkerRuntime({
+    send: (message) => messages.push(message),
+    exit: () => {},
+    importModule: async () => ({
+      idleRestartable: true,
+      default(orca: PluginWorkerOrcaApi) {
+        subscribe = () => orca.settings.onDidChange(() => {})
+      }
+    })
+  })
+  await runtime.handleMessage(
+    pluginEvent(WORKER_EVENTS.init, {
+      pluginId: 'test.plugin',
+      pluginRoot: '/plugin',
+      mainEntry: 'index.js',
+      grantedCapabilities: []
+    })
+  )
+  subscribe()
+  expect(messages).toEqual([
+    pluginEvent('ready', { commands: [], idleRestartable: true }),
+    pluginEvent('subscribed')
+  ])
 })

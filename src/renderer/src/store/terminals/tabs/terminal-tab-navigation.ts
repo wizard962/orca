@@ -1,3 +1,4 @@
+import { withActiveWorktreeValue } from '../../slices/tabs/active-worktree-value'
 import { resolveActiveTabOwnerWorktreeId } from '../ownership/active-tab-owner-worktree'
 import {
   clearCreatedTabSelectionsForWorktree,
@@ -74,8 +75,8 @@ export function createTerminalTabNavigationActions(
         const activeTabId = isActiveWorktreeTab ? tabId : s.activeTabId
         // Preserve map identity on redundant activation; duplicate tab IDs can prevent convergence and retrigger Terminal’s repair effect into React #185.
         const activeTabIdByWorktree =
-          tabOwnerWorktreeId !== null && s.activeTabIdByWorktree[tabOwnerWorktreeId] !== tabId
-            ? { ...s.activeTabIdByWorktree, [tabOwnerWorktreeId]: tabId }
+          tabOwnerWorktreeId !== null
+            ? withActiveWorktreeValue(s.activeTabIdByWorktree, tabOwnerWorktreeId, tabId)
             : s.activeTabIdByWorktree
         // Unchanged selection publishes nothing; every publication wakes every store subscriber.
         return activeTabId === s.activeTabId && activeTabIdByWorktree === s.activeTabIdByWorktree
@@ -124,12 +125,14 @@ export function createTerminalTabNavigationActions(
       clearCreatedTabSelectionsForWorktree(worktreeId, tabId)
       clearPendingFrameDrawnFollow(worktreeId)
 
-      set((s) => ({
-        activeTabIdByWorktree: {
-          ...s.activeTabIdByWorktree,
-          [worktreeId]: tabId
-        }
-      }))
+      set((s) => {
+        const activeTabIdByWorktree = withActiveWorktreeValue(
+          s.activeTabIdByWorktree,
+          worktreeId,
+          tabId
+        )
+        return activeTabIdByWorktree === s.activeTabIdByWorktree ? s : { activeTabIdByWorktree }
+      })
     }
   }
 }

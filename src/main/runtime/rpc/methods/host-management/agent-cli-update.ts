@@ -119,7 +119,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     share: 'not-shared',
     params: AgentCliUpdateCheckParams,
     handler: (
-      { agents, refreshModelList },
+      { agents, refreshModelList, background },
       { runtime, clientKind, pairedDeviceParentId, clientCapabilities, capabilitySource, signal }
     ) => {
       const hasFinishEvent = (capabilities: readonly string[] | undefined) =>
@@ -147,18 +147,14 @@ export const AGENT_CLI_UPDATE_METHODS = [
           cancelWait.abort()
         }
       }
-      const check = checkAgentCliUpdates(
-        runtime.requireStore().getSettings(),
-        agents,
-        refreshModelList || waitForRunningUpdatesMs !== undefined
-          ? {
-              ...(refreshModelList ? { refreshModelList: true } : {}),
-              ...(waitForRunningUpdatesMs !== undefined
-                ? { waitForRunningUpdatesMs, signal, cancelWait: cancelWait?.signal }
-                : {})
-            }
-          : undefined
-      )
+      const check = checkAgentCliUpdates(runtime.requireStore().getSettings(), agents, {
+        host: runtime,
+        background,
+        ...(refreshModelList ? { refreshModelList: true } : {}),
+        ...(waitForRunningUpdatesMs !== undefined
+          ? { waitForRunningUpdatesMs, signal, cancelWait: cancelWait?.signal }
+          : {})
+      })
       return stopObserving ? check.finally(stopObserving) : check
     }
   }),

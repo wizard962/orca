@@ -51,10 +51,10 @@ function fakeProc() {
       const found = row(pid, 'env')
       return found ? entry === `HOME=${String(found.home)}` : null
     },
-    pssMb: (pid) => {
+    memory: (pid) => {
       const found = row(pid, 'pss')
       proc.afterPss?.(pid)
-      return found ? found.mb : null
+      return found ? { chargedMb: found.mb, pssMb: found.mb } : null
     }
   }
   return proc
@@ -154,6 +154,25 @@ describe('measureSample', () => {
     const proc = fakeProc()
     const result = measureSample({ proc, census: new LinuxOrcaCensus(proc), ...state, metrics })
     expect(result.sample?.totalMb).toBe(300 + 200 + 100 + 5 + 5)
+    expect(result.sample?.ledger.totals).toEqual({ core: 600, content: 0, tasks: 60, unknown: 0 })
+    expect(result.sample?.ledger.inclusive).toBe(660)
+  })
+
+  it('does not lose the legacy gate when an external task denies access', () => {
+    const proc = fakeProc()
+    proc.faults.set('40:pss', 'EACCES')
+    const result = measureSample({
+      proc,
+      census: new LinuxOrcaCensus(proc),
+      ...state,
+      metrics: [...metrics, { pid: 10, type: 'Guest' }]
+    })
+    expect(result.sample?.totalMb).toBe(610)
+    expect(result.sample?.ledger).toMatchObject({
+      missing: 1,
+      inclusive: null,
+      totals: { core: 600, tasks: null }
+    })
   })
 
   it('drops the sample, rather than ending the soak, when the identity re-read after the memory read fails', () => {

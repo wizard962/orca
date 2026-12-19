@@ -37,10 +37,7 @@ import {
   type PluginMarketplaceListing,
   type PluginMarketplaceSourceState
 } from './plugin-marketplace-projection'
-export type {
-  PluginMarketplaceListing,
-  PluginMarketplaceSourceState
-} from './plugin-marketplace-projection'
+export type { PluginMarketplaceListing, PluginMarketplaceSourceState }
 
 type MarketplaceFetcher = (
   source: PluginMarketplaceRegisteredSource,
@@ -90,7 +87,7 @@ export class PluginMarketplaceService {
   }
 
   async listSources(): Promise<PluginMarketplaceSourceState[]> {
-    await this.waitForOfficialSeed()
+    await this.waitForDefaultSeeds()
     const sources = await this.teamPolicy.list(this.store)
     return Promise.all(
       sources.map(async (source) => {
@@ -163,7 +160,15 @@ export class PluginMarketplaceService {
     return removed
   }
 
-  seedOfficialSource(): Promise<PluginMarketplaceSourceState> {
+  // Only explicit catalog consumers seed defaults. Discovery and cached lookups stay offline.
+  async seedDefaultSources(): Promise<void> {
+    const official = this.seedOfficialSource()
+    const community =
+      this.teamPolicy.allows(COMMUNITY_MARKETPLACE_GIT_SOURCE) && this.communitySeed.run()
+    await Promise.allSettled([official, community])
+  }
+
+  private seedOfficialSource(): Promise<PluginMarketplaceSourceState> {
     if (!this.teamPolicy.allows(OFFICIAL_MARKETPLACE_GIT_SOURCE)) {
       return Promise.reject(new Error('The official plugin catalog is turned off by your team.'))
     }
@@ -179,13 +184,6 @@ export class PluginMarketplaceService {
       })
     }
     return this.officialSeedPromise
-  }
-
-  /** Adds the community catalog once by default; see CommunityMarketplaceSeed. */
-  seedCommunitySource(now?: number): Promise<void> {
-    return this.teamPolicy.allows(COMMUNITY_MARKETPLACE_GIT_SOURCE)
-      ? this.communitySeed.run(now)
-      : Promise.resolve()
   }
 
   async refreshSource(sourceId: string): Promise<PluginMarketplaceSourceState> {
@@ -206,13 +204,13 @@ export class PluginMarketplaceService {
   readonly refreshSourceShared = sharedSourceRefresh((sourceId) => this.refreshSource(sourceId))
 
   async refreshAll(): Promise<PluginMarketplaceSourceState[]> {
-    await this.waitForOfficialSeed()
+    await this.waitForDefaultSeeds()
     const sources = await this.teamPolicy.list(this.store)
     return Promise.all(sources.map((source) => this.refreshSource(source.id)))
   }
 
   async listPlugins(): Promise<PluginMarketplaceListing[]> {
-    await this.waitForOfficialSeed()
+    await this.waitForDefaultSeeds()
     return (await this.listCachedPlugins()).sort((left, right) =>
       `${left.pluginKey}\0${left.marketplaceSourceId}`.localeCompare(
         `${right.pluginKey}\0${right.marketplaceSourceId}`
@@ -292,7 +290,7 @@ export class PluginMarketplaceService {
       return pluginMarketplaceSourceState(source, snapshot, undefined, this.teamPolicy)
     }
     try {
-      return await this.performRefresh(source.id)
+      return await this.refreshSource(source.id)
     } catch (error) {
       // Keep official source configuration offline so later refreshes need no user-supplied URL.
       const message = pluginMarketplaceErrorMessage(error)
@@ -301,7 +299,7 @@ export class PluginMarketplaceService {
     }
   }
 
-  private async waitForOfficialSeed(): Promise<void> {
+  private async waitForDefaultSeeds(): Promise<void> {
     await this.officialSeedPromise?.catch(() => undefined)
     await this.communitySeed.settled()
   }

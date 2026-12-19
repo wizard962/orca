@@ -289,6 +289,8 @@ function runIteration({ exe, timeoutMs, lingerMs, waitForEvent, launchEnv }) {
       // Linger for trailing diagnostics/background work, including async ACL grant.
       setTimeout(() => {
         killProcessTree(child)
+        // A detached daemon may retain the pipe until the caller can clean up the fixture.
+        child.stderr.destroy()
         resolvePromise({ outcome, events })
       }, lingerMs)
     }

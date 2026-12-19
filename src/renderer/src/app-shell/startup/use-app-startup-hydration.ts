@@ -176,15 +176,24 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
               // Disconnected SSH restores local metadata; only runtime-owned repos need placeholders.
               parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime'
           )
-          const waitForStartupBatch = createStartupWorktreeBatch(hydrationRepos.length)
           await gitEnvironmentPromise
-          await timeRendererStartupStep('fetch-hydration-worktrees', () =>
-            mapWithConcurrency(hydrationRepos, WORKTREE_REFRESH_CONCURRENCY, (repo) =>
-              actions.fetchWorktrees(repo.id, {
-                executionHostId: getRepoExecutionHostId(repo),
-                waitForStartupBatch
-              })
-            )
+          const timings = { repoCount: hydrationRepos.length, maxBatchMs: 0, maxFetchMs: 0 }
+          const waitForStartupBatch = createStartupWorktreeBatch(hydrationRepos.length, timings)
+          await timeRendererStartupStep(
+            'fetch-hydration-worktrees',
+            () =>
+              mapWithConcurrency(hydrationRepos, WORKTREE_REFRESH_CONCURRENCY, async (repo) => {
+                const started = performance.now()
+                await actions.fetchWorktrees(repo.id, {
+                  executionHostId: getRepoExecutionHostId(repo),
+                  waitForStartupBatch
+                })
+                timings.maxFetchMs = Math.max(
+                  timings.maxFetchMs,
+                  Math.round(performance.now() - started)
+                )
+              }),
+            timings
           )
           return sessionRead
         })

@@ -97,3 +97,20 @@ it('caches a missing helper but re-probes after a transient probe error', async 
   expect(await reprobe(60_000)).toEqual(HELPER)
   expect(access).toHaveBeenCalledTimes(2)
 })
+
+it('reports the source and age only for the matching footprint sample', async () => {
+  const read = await loadReader()
+  const { footprintProvenance } = await import('./darwin-process-footprint')
+  const helper = await read(100)
+  if (!helper) {
+    throw new Error('missing helper sample')
+  }
+  expect(footprintProvenance(helper, 125)).toEqual({ source: 'helper', ageMs: 25 })
+  failing.add('orca-process-footprint')
+  const top = await read(200)
+  if (!top) {
+    throw new Error('missing fallback sample')
+  }
+  expect(footprintProvenance(helper, 300)).toBeUndefined()
+  expect(footprintProvenance(top, 300)).toEqual({ source: 'top', ageMs: 100 })
+})

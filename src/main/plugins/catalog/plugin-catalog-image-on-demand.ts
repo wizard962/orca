@@ -1,3 +1,4 @@
+import { withCatalogFetch } from './plugin-catalog-diagnostics'
 import { tmpdir } from 'node:os'
 import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { PLUGIN_IMAGE_MIME } from '../../../shared/plugins/images/plugin-image-format'
@@ -118,7 +119,9 @@ export class CatalogImageLoader {
       const slot =
         snapshot.schemaVersion === 2 ? findCatalogImage(snapshot.marketplace, sha256) : undefined
       if (slot) {
-        return this.load(source.source.url, snapshot.marketplaceCommit, slot)
+        return withCatalogFetch(source.id, 'images', () =>
+          this.load(source.source.url, snapshot.marketplaceCommit, slot)
+        )
       }
     }
     return Promise.resolve(null)

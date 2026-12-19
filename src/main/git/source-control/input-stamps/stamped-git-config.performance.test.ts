@@ -215,3 +215,23 @@ describe('readStampedGitConfig fleet sharing and system-config stamping', () => 
     expect(linkedCfg?.values.get('status.showuntrackedfiles')).toBe('no')
   })
 })
+
+it('revalidates recent config bytes and separates environment overrides on the same worktree', async () => {
+  const { root, repoPath } = await createRepoWithWorktrees(0)
+  setEnv('GIT_CONFIG_NOSYSTEM', '1')
+  setEnv('GIT_CONFIG_GLOBAL', join(root, 'empty'))
+  const count = countConfigListSpawns()
+  const read = async () =>
+    (await readStampedGitConfig(repoPath, {}))?.values.get('core.untrackedcache')
+  expect(await Promise.all([read(), read()])).toEqual(['true', 'true'])
+  expect(await read()).toBe('true')
+  expect(count()).toBe(1)
+  git(repoPath, ['config', 'core.untrackedcache', 'keep'])
+  expect(await read()).toBe('keep')
+  const globalFile = join(root, 'other')
+  await writeFile(globalFile, '[status]\n showUntrackedFiles = no\n')
+  setEnv('GIT_CONFIG_GLOBAL', globalFile)
+  expect((await readStampedGitConfig(repoPath, {}))?.values.get('status.showuntrackedfiles')).toBe(
+    'no'
+  )
+})

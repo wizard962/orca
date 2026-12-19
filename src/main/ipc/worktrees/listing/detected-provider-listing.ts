@@ -41,6 +41,7 @@ import {
   localWorktreeCatalogVersionAt
 } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
+  startWorktreeListingTrace,
   describeWorktreeScanFailure,
   loggedWorktreeListFailures,
   warnOnce
@@ -58,13 +59,6 @@ import {
   wslDistroNotRunningForScanFailure
 } from './wsl-stopped-worktree-listing'
 
-// Partial stores (tests, embedders) may not publish workspace metadata; their listings carry no stamp.
-function readWorkspaceMetadataCursor(store: {
-  getWorkspaceMetadataCursor?: () => { epoch: string; seq: number }
-}): { epoch: string; seq: number } | undefined {
-  return store.getWorkspaceMetadataCursor?.()
-}
-
 export async function listDetectedWorktreesForCapturedRepo(
   store: Store,
   repo: Repo,
@@ -81,7 +75,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       : undefined
   const readRepoAllMeta = () => readAllWorktreeMetaForRepo(store, repo)
   // Read with the metadata, so clients can tell which published metadata records this listing includes.
-  const workspaceMetadata = readWorkspaceMetadataCursor(store)
+  const workspaceMetadata = store.getWorkspaceMetadataCursor?.()
   const metaFallback = (
     worktrees: DetectedWorktreeListResult['worktrees'],
     extra?: Partial<DetectedWorktreeListResult>
@@ -174,7 +168,9 @@ export async function listDetectedWorktreesForCapturedRepo(
       repo.id,
       async (): Promise<AttemptOutcome> => {
         const pendingAtScan = snapshotPendingWorktreeRemovals()
+        const trace = startWorktreeListingTrace()
         const scan = await listDetectedGitWorktrees(store, activeRepo)
+        trace?.scanned(scan.superseded)
         if (scan.superseded) {
           return supersedeOrStop()
         }
@@ -232,10 +228,12 @@ export async function listDetectedWorktreesForCapturedRepo(
         if (!liveRepo) {
           return { superseded: false, result: abortedResult() ?? null }
         }
+        trace?.prepared()
         const detected = await buildDetectedGitWorktreesAsync(store, liveRepo, localRows, {
           isCurrent: () => !providerAbort?.signal.aborted && isCurrent() && scanStillCurrent(),
           fallback: () => buildDetectedGitWorktrees(store, liveRepo, localRows)
         })
+        trace?.classified(localRows.length, freshScan)
         if (detected === null) {
           return supersedeOrStop()
         }

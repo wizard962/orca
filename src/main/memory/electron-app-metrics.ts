@@ -8,6 +8,7 @@ export type ElectronAppBuckets = {
   app: Omit<AppMemory, 'history'>
   browser: UsageValues
   hasBrowserProcesses: boolean
+  claimedPids: Set<number>
 }
 
 export function bucketElectronMetrics(
@@ -24,6 +25,9 @@ export function bucketElectronMetrics(
 
   const electronPids = new Set<number>()
   for (const proc of metrics) {
+    if (electronPids.has(proc.pid)) {
+      continue
+    }
     electronPids.add(proc.pid)
     const row = processIndex.byPid.get(proc.pid)
     // Exited before the host sweep; Electron's working set is not the snapshot's memory metric.
@@ -56,6 +60,7 @@ export function bucketElectronMetrics(
   // The terminal daemon is detached from Electron, so getAppMetrics omits it; its PTY children stay with their worktrees.
   const daemon = daemonPid === null ? undefined : processIndex.byPid.get(daemonPid)
   if (daemon && !electronPids.has(daemon.pid)) {
+    electronPids.add(daemon.pid)
     other.cpu += daemon.cpu
     other.memory += daemon.memory
     other.privateMemory += clampMemoryMetric(daemon.privateMemory)
@@ -79,7 +84,8 @@ export function bucketElectronMetrics(
       })
     },
     browser: usage(browser),
-    hasBrowserProcesses
+    hasBrowserProcesses,
+    claimedPids: electronPids
   }
 }
 
@@ -93,5 +99,10 @@ export function readElectronAppMetrics(
   // Skip WebContents enumeration on Node hosts (orcad) where getAppMetrics() is empty.
   const browserPids =
     metrics.length > 0 ? (env.getBrowserRendererPids?.() ?? EMPTY_PIDS) : EMPTY_PIDS
-  return bucketElectronMetrics(metrics, processIndex, browserPids)
+  const self = metrics.length === 0 ? processIndex.byPid.get(process.pid) : undefined
+  return bucketElectronMetrics(
+    self ? [{ pid: self.pid, type: 'Browser', cpu: { percentCPUUsage: self.cpu } }] : metrics,
+    processIndex,
+    browserPids
+  )
 }

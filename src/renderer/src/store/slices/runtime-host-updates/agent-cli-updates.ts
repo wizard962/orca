@@ -25,6 +25,8 @@ import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-se
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import {
+  type AgentCliUpdatesSlice,
+  type CheckAgentCliUpdatesOnOpenOptions,
   agentCliUpdateHostKey,
   agentCliCheckScopeKey,
   agentCliCheckScopeAskedWithin,
@@ -42,11 +44,10 @@ const OPEN_CHECK_INTERVAL_MS = 10_000
 
 export type { AgentCliUpdateHost, AgentCliUpdateRun }
 
-export type CheckAgentCliUpdatesOnOpenOptions = {
-  agents?: readonly AgentCliUpdateAgent[]
-  refreshModelList?: boolean
-}
-
+export type {
+  AgentCliUpdatesSlice,
+  CheckAgentCliUpdatesOnOpenOptions
+} from './agent-cli-update-check-scope'
 export { agentCliUpdateHostKey, agentCliUpdateHostTarget } from './agent-cli-update-check-scope'
 
 const EMPTY_HOST: AgentCliUpdateHost = { updates: [], runs: {} }
@@ -59,26 +60,6 @@ let checkSeq = 0
 let followsLocal = false
 // Hosts with a re-check already waiting on an answer in flight; more finished updates join it.
 const rechecking = new Set<string>()
-
-export type AgentCliUpdatesSlice = {
-  agentCliUpdates: ReadonlyMap<string, AgentCliUpdateHost>
-  /** Asks the host which of the user's own CLIs are behind; the host caches its answer. */
-  checkAgentCliUpdates: (target: RuntimeClientTarget, onFresh?: () => void) => Promise<void>
-  followAgentCliAutoUpdate: () => () => void
-  /** Checks again now, after any answer already on its way, e.g. once an update finished on the host. */
-  recheckAgentCliUpdates: (target: RuntimeClientTarget) => void
-  /** Checks as `checkAgentCliUpdates` does, but past a much shorter interval, when the user opens the list. */
-  checkAgentCliUpdatesOnOpen: (
-    target: RuntimeClientTarget,
-    options?: CheckAgentCliUpdatesOnOpenOptions
-  ) => Promise<void>
-  /** Drops the answers of paired hosts that were removed or re-paired; a disconnected host keeps its own. */
-  forgetAgentCliUpdateHosts: (environmentIds: readonly string[]) => void
-  /** Clears cached CLI update state when background agent CLI update checks are turned off. */
-  clearAgentCliUpdates: () => void
-  /** Resolves true once the host reports the CLI current. */
-  runAgentCliUpdate: (target: RuntimeClientTarget, agent: AgentCliUpdateAgent) => Promise<boolean>
-}
 
 export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCliUpdatesSlice> = (
   set,
@@ -178,7 +159,8 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     target: RuntimeClientTarget,
     interval: number,
     options?: CheckAgentCliUpdatesOnOpenOptions,
-    onFresh?: () => void
+    onFresh?: () => void,
+    source?: 'background'
   ): Promise<void> => {
     const key = agentCliUpdateHostKey(target)
     if (disabled(key)) {
@@ -186,7 +168,11 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     }
     const scopedAgents = options?.agents?.length ? [...new Set(options.agents)] : undefined
     const refreshModelList = options?.refreshModelList === true
-    const scope = agentCliCheckScopeKey(scopedAgents, refreshModelList)
+    // A foreground request can promote a queued host probe without waiting for the full scan.
+    const scope =
+      source === 'background'
+        ? '|background'
+        : agentCliCheckScopeKey(scopedAgents, refreshModelList)
     if (!hostAnswers(target)) {
       return checks.get(key)?.get(scope) ?? Promise.resolve()
     }
@@ -208,14 +194,22 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       check = callRuntimeRpc<AgentCliUpdateCheckResult>(
         target,
         'agentCliUpdate.check',
-        { agents: requestedAgents, ...(refreshModelList ? { refreshModelList: true } : {}) },
+        {
+          agents: requestedAgents,
+          ...(source ? { background: true } : {}),
+          ...(refreshModelList ? { refreshModelList: true } : {})
+        },
         { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
       )
         .then(({ updates, current: atLatest, channelLags }) => {
           if (!current()) {
             return
           }
-          if (!scopedAgents && refreshModelList) {
+          if (
+            !scopedAgents &&
+            (refreshModelList || source === 'background') &&
+            (checkedAt.get(key)?.get(FULL_CHECK_SCOPE) ?? 0) < sentAt
+          ) {
             setScopedEntry(checkedAt, key, FULL_CHECK_SCOPE, sentAt)
           }
           const hostApplied = appliedSeq.get(key)
@@ -255,8 +249,8 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   return {
     agentCliUpdates: new Map(),
 
-    checkAgentCliUpdates: (target, onFresh) =>
-      checkPastInterval(target, CHECK_INTERVAL_MS, undefined, onFresh),
+    checkAgentCliUpdates: (target, onFresh, source) =>
+      checkPastInterval(target, CHECK_INTERVAL_MS, undefined, onFresh, source),
 
     followAgentCliAutoUpdate: createAgentCliAutoUpdateFollower(writeRun, settleRun),
 

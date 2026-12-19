@@ -1,3 +1,4 @@
+import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import type { ResolvedCommand } from '../../command-runner/host-routing/wsl-command-resolution'
 import { endAbandonedWorkerChild } from '../../command-runner/process-capture/spawned-command-tree-kill'
 import { isAbandonedWorkerChildError } from '../../../worker-thread-child-process/worker-thread-child-process'
@@ -48,11 +49,12 @@ export class GitCatFileBatchWorker {
     mutableStamp: string | null,
     mutableStampCapturedAtMs: number,
     private readonly onEvict: () => void,
-    private readonly onProcessClosed: () => void
+    private readonly onProcessClosed: () => void,
+    admissionTier?: GitRuntimeOptions['admissionTier']
   ) {
     this.mutableStamp = mutableStamp
     this.mutableStampCapturedAtMs = mutableStampCapturedAtMs
-    const spawned = spawnBatchChild(command, env)
+    const spawned = spawnBatchChild(command, env, admissionTier)
     this.child = spawned.child
     this.ownedPosixGroup = spawned.ownedPosixGroup
 

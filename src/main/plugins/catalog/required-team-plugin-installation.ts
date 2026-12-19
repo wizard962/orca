@@ -62,7 +62,7 @@ export async function installRequiredTeamPlugins(
   let listings = await marketplace.listCachedPlugins(keys)
   const listedKeys = new Set(listings.map(({ pluginKey }) => pluginKey))
   if (needsInstall.some((key) => !listedKeys.has(key))) {
-    await Promise.allSettled([marketplace.seedOfficialSource(), marketplace.seedCommunitySource()])
+    await marketplace.seedDefaultSources()
     await refreshStaleCatalogs()
     listings = await marketplace.listCachedPlugins(keys)
   }

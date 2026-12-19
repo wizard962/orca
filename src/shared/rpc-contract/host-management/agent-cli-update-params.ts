@@ -6,6 +6,7 @@ import { AGENT_CLI_UPDATE_AGENTS } from '../../agent-launch/installation/agent-c
 export const AgentCliUpdateCheckParams = lazyZodSchema(() =>
   z.object({
     agents: z.array(z.string()).max(64).optional(),
+    background: z.boolean().optional(),
     refreshModelList: z.boolean().optional()
   })
 )

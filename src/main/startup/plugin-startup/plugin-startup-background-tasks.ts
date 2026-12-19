@@ -1,46 +1,7 @@
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
-
-export function createOfficialMarketplaceSeedRequester(input: {
-  core: DesktopCore
-  store: Store
-  ensureMarketplaceServices: () => Promise<PluginMarketplaceServicesPair>
-}): () => void {
-  const { core, store, ensureMarketplaceServices } = input
-  return (): void => {
-    if (
-      !isPluginSystemEffectivelyEnabled(store.getSettings()) ||
-      core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
-    ) {
-      return
-    }
-    void ensureMarketplaceServices()
-      .then(({ marketplace }) => {
-        if (
-          !isPluginSystemEffectivelyEnabled(store.getSettings()) ||
-          core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
-        ) {
-          return
-        }
-        void marketplace
-          .seedOfficialSource()
-          .catch((error) =>
-            console.warn('[plugins] failed to configure the official marketplace:', error)
-          )
-        void marketplace
-          .seedCommunitySource()
-          .catch((error) =>
-            console.warn('[plugins] failed to add the community marketplace:', error)
-          )
-      })
-      .catch((error) =>
-        console.warn('[plugins] failed to load plugin marketplace services:', error)
-      )
-  }
-}
 
 export function createPluginAutoUpdateStartupController(input: {
   core: DesktopCore
@@ -165,7 +126,6 @@ export function createPluginEffectiveEnablementSync(input: {
   store: Store
   isPackaged: boolean
   requestBundledPluginBootstrap: () => void
-  requestOfficialMarketplaceSeed: () => void
   refreshKillList: () => void
   syncKillListPeriodicRefresh: (enabled: boolean) => void
   autoUpdateStartup: Pick<
@@ -195,7 +155,6 @@ export function createPluginEffectiveEnablementSync(input: {
       if (becameEnabled) {
         input.autoUpdateStartup.onEnabled()
         input.requestBundledPluginBootstrap()
-        input.requestOfficialMarketplaceSeed()
         if (input.isPackaged) {
           input.refreshKillList()
           input.syncKillListPeriodicRefresh(true)

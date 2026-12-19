@@ -1,3 +1,7 @@
+import {
+  isStartupDiagnosticsEnabled,
+  logStartupMilestone
+} from '../../../startup/diagnostics/startup-diagnostics'
 import { shouldEmitBoundedWarning } from '../bounded-warning-dedupe'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
@@ -30,4 +34,36 @@ export function describeWorktreeScanFailure(error: unknown): string {
   return reason.length > SCAN_FAILURE_REASON_MAX_CHARS
     ? `${sliceAtCodeUnitLimit(reason, SCAN_FAILURE_REASON_MAX_CHARS - 1)}…`
     : reason
+}
+
+let remainingStartupScans = 16
+
+export function startWorktreeListingTrace() {
+  if (remainingStartupScans === 0 || !isStartupDiagnosticsEnabled()) {
+    return
+  }
+  remainingStartupScans--
+  const started = performance.now()
+  let scanned = started
+  let prepared = started
+  return {
+    scanned(superseded: boolean) {
+      scanned = performance.now()
+      if (superseded) {
+        logStartupMilestone('worktree-scan-superseded', { scanMs: Math.round(scanned - started) })
+      }
+    },
+    prepared() {
+      prepared = performance.now()
+    },
+    classified(rows: number, fresh: boolean) {
+      logStartupMilestone('worktree-listing-done', {
+        scanMs: Math.round(scanned - started),
+        prepareMs: Math.round(prepared - scanned),
+        classifyMs: Math.round(performance.now() - prepared),
+        rows,
+        fresh
+      })
+    }
+  }
 }

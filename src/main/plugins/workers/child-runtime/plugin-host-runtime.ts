@@ -122,8 +122,19 @@ export function createPluginWorkerRuntime(
     if (deactivateExport !== undefined && typeof deactivateExport !== 'function') {
       throw new Error(`plugin entry ${input.mainEntry} has a non-function deactivate export`)
     }
+    // Only stateless command workers can opt into a shorter idle window.
+    let idleRestartable = readExport(module, 'idleRestartable') === true
+    let ready = false
     const orca: PluginWorkerOrcaApi = createPluginWorkerOrcaApi({
       tables,
+      onSubscribe: () => {
+        if (idleRestartable) {
+          idleRestartable = false
+          if (ready) {
+            send(pluginEvent(WORKER_EVENTS.subscribed))
+          }
+        }
+      },
       hostCall: (method, params, callOptions) => hostCall(method, params, callOptions?.signal),
       postToPanels: (post) => send(pluginEvent(WORKER_EVENTS.panelPost, post)),
       log: (message) => send(pluginWorkerLog('info', message)),
@@ -133,7 +144,13 @@ export function createPluginWorkerRuntime(
     await activate(orca)
     // Only after activation: a parent lost mid-activation must not run deactivate alongside it.
     deactivate = deactivateExport === undefined ? null : () => deactivateExport()
-    send(pluginEvent(WORKER_EVENTS.ready, { commands: [...commandHandlers.keys()] }))
+    ready = true
+    send(
+      pluginEvent(WORKER_EVENTS.ready, {
+        commands: [...commandHandlers.keys()],
+        ...(idleRestartable ? { idleRestartable: true } : {})
+      })
+    )
   }
 
   async function handleRequest(request: PluginRequest): Promise<void> {
@@ -296,6 +313,9 @@ export function createPluginWorkerRuntime(
   }
 }
 
-function readExport(module: unknown, name: 'default' | 'activate' | 'deactivate'): unknown {
+function readExport(
+  module: unknown,
+  name: 'default' | 'activate' | 'deactivate' | 'idleRestartable'
+): unknown {
   return typeof module === 'object' && module !== null && name in module ? module[name] : undefined
 }

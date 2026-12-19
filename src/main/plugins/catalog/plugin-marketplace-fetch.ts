@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os'
+import { withCatalogFetch } from './plugin-catalog-diagnostics'
 import {
   PLUGIN_MARKETPLACE_FILENAME,
   pluginMarketplaceSchema,
@@ -74,6 +75,13 @@ export type FetchPluginMarketplaceOptions = {
 export async function fetchPluginMarketplace(
   source: PluginMarketplaceRegisteredSource,
   options: FetchPluginMarketplaceOptions = {}
+): Promise<PluginMarketplaceFetchResult> {
+  return withCatalogFetch(source.id, 'index', () => fetchCatalog(source, options))
+}
+
+async function fetchCatalog(
+  source: PluginMarketplaceRegisteredSource,
+  options: FetchPluginMarketplaceOptions
 ): Promise<PluginMarketplaceFetchResult> {
   const { url } = source.source
   const cached = options.cachedSnapshot

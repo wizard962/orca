@@ -12,7 +12,10 @@ import {
   readWorktreeCatalog,
   retireObsoleteWorktreeCatalogs
 } from './repo-worktree-catalog-owner'
-import { forgetLocalWorktreeScanGeneration } from './local-worktree-scan-generation'
+import {
+  bumpLocalWorktreeScanGeneration,
+  forgetLocalWorktreeScanGeneration
+} from './local-worktree-scan-generation'
 import { setWorktreeCatalogRouteResolver } from './repo-worktree-catalog-route'
 
 const repo: Repo = {
@@ -399,6 +402,32 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
   afterEach(() => {
     vi.useRealTimers()
     setWorktreeCatalogRouteResolver(null)
+  })
+
+  it('shares a prompt first desktop rescan, then backs off if that scan is overtaken too', async () => {
+    const target = repoFor('first-desktop-rescan')
+    const scans = controlledScans()
+    const first = read(scans.plan, target)
+    bumpLocalWorktreeScanGeneration(target.id)
+    await scans.finish('stale', 30)
+    expect((await first).superseded).toBe(true)
+
+    const joined = [read(scans.plan, target), read(scans.plan, target)]
+    await vi.advanceTimersByTimeAsync(30)
+    expect(scans.pending).toHaveLength(1)
+    bumpLocalWorktreeScanGeneration(target.id)
+    await scans.finish('also-stale', 90)
+    expect((await Promise.all(joined)).map((result) => result.superseded)).toEqual([true, true])
+
+    const trailing = read(scans.plan, target)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(scans.pending).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1)
+    await scans.finish('current', 1120)
+    expect(await trailing).toMatchObject({
+      superseded: false,
+      observation: { outcome: { worktrees: [{ path: 'current' }] } }
+    })
   })
 
   it('spaces trailing flights by clamp(duration, 1s, 5s), shares them across joiners, and absorbs mid-wait invalidations without extending the wait', async () => {

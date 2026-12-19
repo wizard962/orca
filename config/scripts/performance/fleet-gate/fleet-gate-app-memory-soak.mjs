@@ -1,5 +1,6 @@
 // Whole-app memory soak: Orca's own processes must stay flat over hours with chats running at fleet scale. NEW only.
 import fs from 'node:fs'
+import { platformMemory } from './fleet-gate-platform-memory.mjs'
 import path from 'node:path'
 import { idleLiveChatCount, liveChatCount } from './fleet-gate-chat-memory.mjs'
 import { copyProfile } from './fleet-gate-copies.mjs'
@@ -56,21 +57,45 @@ async function sampleAppMb(electronApp, page, census) {
   const dropped = []
   const deadline = Date.now() + SAMPLE_WINDOW_MS
   while (Date.now() < deadline) {
-    const state = await electronApp.evaluate(({ app }) => ({
-      mainPid: process.pid,
-      // The path the app launches it from, as resolveProviderExecPath (provider-exec-path.ts) picks it.
-      providerExe: !app.isPackaged
-        ? `${app.getAppPath()}/native/provider-exec/.build/${process.platform}-${process.arch}/orca-provider-exec`
-        : process.resourcesPath
-          ? `${process.resourcesPath}/bin/orca-provider-exec`
-          : `${app.getAppPath()}/bin/orca-provider-exec`,
-      home: process.env.HOME ?? '',
-      metrics: app.getAppMetrics().map((metric) => ({
-        pid: metric.pid,
-        type: metric.type,
-        workingSetKb: metric.memory.workingSetSize
-      }))
-    }))
+    const state = await electronApp.evaluate(({ app, webContents }) => {
+      const guests = new Set()
+      const ui = new Set()
+      for (const wc of webContents.getAllWebContents()) {
+        if (wc.isDestroyed()) {
+          continue
+        }
+        try {
+          const pids = wc.getType() === 'webview' ? guests : ui
+          pids.add(wc.getOSProcessId())
+          for (const frame of wc.mainFrame.framesInSubtree) {
+            pids.add(frame.osProcessId)
+          }
+        } catch {
+          // A frame can disappear while the main process enumerates guests.
+        }
+      }
+      const system = process.platform === 'win32' ? process.getSystemMemoryInfo() : null
+      return {
+        commitHeadroomKb:
+          system?.swapTotal > 0 && system.swapFree >= 0 && system.swapFree <= system.swapTotal
+            ? system.swapFree
+            : null,
+        mainPid: process.pid,
+        // The path the app launches it from, as resolveProviderExecPath (provider-exec-path.ts) picks it.
+        providerExe: !app.isPackaged
+          ? `${app.getAppPath()}/native/provider-exec/.build/${process.platform}-${process.arch}/orca-provider-exec`
+          : process.resourcesPath
+            ? `${process.resourcesPath}/bin/orca-provider-exec`
+            : `${app.getAppPath()}/bin/orca-provider-exec`,
+        home: process.env.HOME ?? '',
+        metrics: app.getAppMetrics().map((metric) => ({
+          pid: metric.pid,
+          start: metric.creationTime,
+          type: guests.has(metric.pid) && !ui.has(metric.pid) ? 'Guest' : metric.type,
+          workingSetKb: metric.memory.workingSetSize
+        }))
+      }
+    })
     if (census) {
       const result = measureSample({ census, ...state })
       if (result.sample) {
@@ -79,11 +104,38 @@ async function sampleAppMb(electronApp, page, census) {
         dropped.push(result.dropped)
       }
     } else {
-      const total = state.metrics.reduce((sum, { workingSetKb }) => sum + workingSetKb / 1024, 0)
+      const ledger = platformMemory(state.metrics)
+      if (!ledger) {
+        dropped.push('empty process list')
+        await sleep(SAMPLE_EVERY_MS)
+        continue
+      }
+      const current = await electronApp.evaluate(({ app }) =>
+        app.getAppMetrics().map((m) => [m.pid, m.creationTime])
+      )
+      const starts = new Map(current)
+      if (
+        ledger.inventory.some(
+          (row) =>
+            row.start == null ||
+            starts.get(row.pid) !== row.start ||
+            !Number.isFinite(row.workingSetKb)
+        )
+      ) {
+        dropped.push('process changed or unavailable during platform scan')
+        await sleep(SAMPLE_EVERY_MS)
+        continue
+      }
+      const total = ledger.inventory.reduce((sum, row) => sum + row.workingSetKb / 1024, 0)
       samples.push({
         totalMb: Math.round(total),
-        processes: state.metrics.length,
-        processSet: state.metrics.map(({ pid }) => pid).join(','),
+        ledger,
+        commitHeadroomKb: state.commitHeadroomKb,
+        processes: ledger.inventory.length,
+        processSet: ledger.inventory
+          .map(({ pid, start }) => `${String(pid)}@${String(start)}`)
+          .sort()
+          .join(','),
         mainPid: state.mainPid,
         byType: {}
       })
@@ -203,7 +255,7 @@ export async function showChat(page, { sessionId, worktreeId }, waitMs = SHOW_WA
 }
 
 /** A follow-up user turn through the same mutation envelope the composer sends; null when sent, else the refusal. */
-async function sendTurn(page, sessionId, text) {
+export async function sendTurn(page, sessionId, text) {
   return page.evaluate(
     async ({ session, prompt }) => {
       const canon = (value) =>

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
@@ -10,6 +11,7 @@ import { agentModelCatalogInputStamp } from '../native-chat/agent-model-catalog/
 const UNREAD_RETRY_MS = 10 * 60_000
 // Each --version starts a full CLI runtime (often Node); a dozen at once spikes memory and CPU.
 const versionReads = new PrioritySemaphore(3)
+const probes = new Map<string, Promise<string | null>>()
 const versions = new Map<string, { stamp: string; version: string | null; at: number }>()
 
 /**
@@ -34,26 +36,52 @@ export async function installedVersion(
   })
   // A mise shim stays the same file when the CLI it runs moves or is replaced.
   const installed = await fileIdentity(cli.realPath)
-  const stamp = JSON.stringify([installed?.stamp ?? cli.realPath, programStamp])
+  const stamp = createHash('sha256')
+    .update(
+      JSON.stringify([
+        agent,
+        cli.realPath,
+        installed?.stamp,
+        programStamp,
+        input.cwd,
+        input.prefixArgs,
+        input.env
+      ])
+    )
+    .digest('hex')
   const { parseVersion } = agentCliUpdateDefinition(agent)
   const known = recheck === 'fresh' ? undefined : versions.get(cli.program)
   const unchanged = known?.stamp === stamp
   if (unchanged && ((known.version && !recheck) || Date.now() - known.at < UNREAD_RETRY_MS)) {
     return known.version
   }
-  const release = await versionReads.acquire(0)
-  let read: Awaited<ReturnType<typeof readAgentCliVersion>>
-  try {
-    read = parseVersion
-      ? await readAgentCliVersion(input, parseVersion)
-      : await readAgentCliVersion(input)
-  } finally {
-    release()
+  const key = JSON.stringify([cli.program, stamp, recheck])
+  const pending = probes.get(key)
+  if (pending && recheck !== 'fresh') {
+    return pending
   }
-  // Hermes' --version can outlast the probe while it checks for updates itself.
-  const version = read.version ?? (unchanged ? known.version : null)
-  versions.set(cli.program, { stamp, version, at: Date.now() })
-  return version
+  const probe = async () => {
+    const release = await versionReads.acquire(0)
+    let read: Awaited<ReturnType<typeof readAgentCliVersion>>
+    try {
+      read = parseVersion
+        ? await readAgentCliVersion(input, parseVersion)
+        : await readAgentCliVersion(input)
+    } finally {
+      release()
+    }
+    // Hermes' --version can outlast the probe while it checks for updates itself.
+    const version = read.version ?? (unchanged ? known.version : null)
+    versions.set(cli.program, { stamp, version, at: Date.now() })
+    return version
+  }
+  // Installation verification must always observe a new process.
+  if (recheck === 'fresh') {
+    return probe()
+  }
+  const result = probe().finally(() => probes.delete(key))
+  probes.set(key, result)
+  return result
 }
 
 export function forgetInstalledVersion(cli: OwnAgentCli): void {

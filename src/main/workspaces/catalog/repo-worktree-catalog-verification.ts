@@ -1,3 +1,5 @@
+import { logStartupMilestone } from '../../startup/diagnostics/startup-diagnostics'
+import { isLocalWorktreeScanGenerationCurrent } from './local-worktree-scan-generation'
 import type {
   WorktreeAdminProbeResult,
   WorktreeCatalogFlightPlan,
@@ -13,14 +15,39 @@ import {
   UNAVAILABLE_ROOT_BACKOFF_BASE_MS
 } from './worktree-catalog-scan-availability'
 
-export const MIN_TRAILING_FLIGHT_COOLDOWN_MS = 1_000
+let remainingRetryTraces = 8
+const MIN_TRAILING_FLIGHT_COOLDOWN_MS = 1_000
 export const MAX_TRAILING_FLIGHT_COOLDOWN_MS = 5_000
 
-export function trailingFlightCooldownMs(startedAt: number, completedAt: number): number {
-  return Math.min(
+export function nextCatalogScanAt(
+  entry: WorktreeCatalogPublication & { repoId: string },
+  observation: WorktreeCatalogObservation
+): number {
+  const generationOnly =
+    entry.revision === observation.revision &&
+    !isLocalWorktreeScanGenerationCurrent(entry.repoId, observation.generation)
+  // Pace the first desktop retry by scan cost. Publishing even superseded rows restores normal backoff.
+  const firstDesktopRetry =
+    observation.startedBy === 'desktop' &&
+    generationOnly &&
+    !entry.success &&
+    !entry.failure &&
+    observation.outcome.kind === 'rows'
+  const scanMs = observation.completedAt - observation.startedAt
+  const delayMs = Math.min(
     MAX_TRAILING_FLIGHT_COOLDOWN_MS,
-    Math.max(MIN_TRAILING_FLIGHT_COOLDOWN_MS, completedAt - startedAt)
+    Math.max(firstDesktopRetry ? 0 : MIN_TRAILING_FLIGHT_COOLDOWN_MS, scanMs)
   )
+  if (remainingRetryTraces > 0) {
+    remainingRetryTraces--
+    logStartupMilestone('worktree-catalog-retry', {
+      scanMs,
+      delayMs,
+      generationOnly,
+      firstDesktopRetry
+    })
+  }
+  return observation.completedAt + delayMs
 }
 
 export function runCatalogScanFlight(args: {

@@ -20,7 +20,7 @@ import {
 import type { PluginWorkerHandle, StartPluginWorkerOptions } from './plugin-host-process-types'
 import {
   requestError,
-  sendPluginWorkerRequest,
+  createWorkerRequestMethods,
   type PendingCall,
   type PluginWorkerRequestChannel
 } from './plugin-worker-requests'
@@ -118,6 +118,8 @@ export async function startPluginWorker(
     }
   })
 
+  const inFlightHostCalls = new PluginWorkerHostCalls()
+  let idleRestartable = false
   const commands = await new Promise<string[]>((resolve, reject) => {
     let settled = false
     const timer = setTimeout(() => {
@@ -145,7 +147,6 @@ export async function startPluginWorker(
       rejectAllPending(failure.message)
     })
     child.on('exit', (code) => fail(new Error(`${tag} worker exited before ready (code ${code})`)))
-    const inFlightHostCalls = new PluginWorkerHostCalls()
     child.once('exit', () => inFlightHostCalls.cancelAll())
     child.on('message', (raw) => {
       const message = readPluginEnvelope(workerEnv.decodePluginIpcMessage(raw, useStructuredJson))
@@ -193,7 +194,10 @@ export async function startPluginWorker(
         settled = true
         clearTimeout(timer)
         options.signal?.removeEventListener('abort', onAbort)
+        idleRestartable = event.payload.idleRestartable === true
         resolve(event.payload.commands)
+      } else if (event?.event === WORKER_EVENTS.subscribed) {
+        idleRestartable = false
       } else if (event?.event === WORKER_EVENTS.panelPost) {
         lastActivityAt = Date.now()
         options.onPanelPost?.(event.payload)
@@ -232,38 +236,16 @@ export async function startPluginWorker(
     tag
   }
 
+  const requestMethods = createWorkerRequestMethods(requests, invokeTimeoutMs)
   return {
     commands,
-    invokeCommand(commandId, args) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.invokeCommand,
-        { commandId, args },
-        invokeTimeoutMs,
-        commandId
-      )
+    get idleRestartable() {
+      return idleRestartable
     },
-    requestFromPanel({ name, input, panel, timeoutMs, signal }) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.panelRequest,
-        { name, input, panel },
-        timeoutMs,
-        name,
-        signal
-      )
-    },
-    runHook(event, payload, timeoutMs) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.runHook,
-        { event, payload },
-        timeoutMs,
-        `hook ${event}`
-      )
-    },
+    ...requestMethods,
     notifyDataChanged(change) {
       if (!exited && !disposed) {
+        lastActivityAt = Date.now()
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))
       }
     },
@@ -275,7 +257,7 @@ export async function startPluginWorker(
       events.deliver(event, payload)
     },
     lastActivityAt: () => lastActivityAt,
-    inFlightCount: () => pendingCommands.size + events.inFlightCount(),
+    inFlightCount: () => pendingCommands.size + events.inFlightCount() + inFlightHostCalls.size,
     async dispose() {
       if (disposed) {
         return
