@@ -1,3 +1,4 @@
+import { withActiveWorktreeValue } from '../../tabs/active-worktree-value'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import type {
   BrowserSlice,
@@ -122,18 +123,28 @@ export function createBrowserTabFocusActions(
         }
         // Floating/background activation must not move global selection or break agent-auto-ack targeting (agent-auto-ack-targets.ts).
         const scopeWorktreeId = targetWorktreeId ?? browserTab.worktreeId
+        const updateGlobal = scopeWorktreeId === s.activeWorktreeId
+        const activeBrowserTabIdByWorktree = withActiveWorktreeValue(
+          s.activeBrowserTabIdByWorktree,
+          browserTab.worktreeId,
+          tabId
+        )
+        const activeTabTypeByWorktree = withActiveWorktreeValue(
+          s.activeTabTypeByWorktree,
+          browserTab.worktreeId,
+          'browser' as const
+        )
+        if (
+          activeBrowserTabIdByWorktree === s.activeBrowserTabIdByWorktree &&
+          activeTabTypeByWorktree === s.activeTabTypeByWorktree &&
+          (!updateGlobal || (s.activeBrowserTabId === tabId && s.activeTabType === 'browser'))
+        ) {
+          return s
+        }
         return {
-          ...(scopeWorktreeId === s.activeWorktreeId
-            ? { activeBrowserTabId: tabId, activeTabType: 'browser' as const }
-            : {}),
-          activeBrowserTabIdByWorktree: {
-            ...s.activeBrowserTabIdByWorktree,
-            [browserTab.worktreeId]: tabId
-          },
-          activeTabTypeByWorktree: {
-            ...s.activeTabTypeByWorktree,
-            [browserTab.worktreeId]: 'browser'
-          }
+          ...(updateGlobal ? { activeBrowserTabId: tabId, activeTabType: 'browser' as const } : {}),
+          activeBrowserTabIdByWorktree,
+          activeTabTypeByWorktree
         }
       })
 

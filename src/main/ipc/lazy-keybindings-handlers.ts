@@ -14,8 +14,13 @@ export function registerLazyKeybindingHandlers(
   service: KeybindingService,
   onChanged?: () => void
 ): void {
-  registerLazyIpcHandleGroup(KEYBINDINGS_IPC_CHANNELS, async (ipc) => {
-    const { registerKeybindingHandlers } = await import('./keybindings')
-    registerKeybindingHandlers(service, onChanged, ipc)
-  })
+  registerLazyIpcHandleGroup(
+    KEYBINDINGS_IPC_CHANNELS,
+    async (ipc) => {
+      const { registerKeybindingHandlers } = await import('./keybindings')
+      registerKeybindingHandlers(service, onChanged, ipc)
+    },
+    undefined,
+    { channel: 'keybindings:get', listener: () => service.getSnapshot() }
+  )
 }

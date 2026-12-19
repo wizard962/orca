@@ -1,5 +1,5 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
-import { linkRecordWrite } from '../../record-transitions/keyed-record-transitions'
+import { withActiveWorktreeValue } from './active-worktree-value'
 import type { AppState } from '../../types'
 import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -126,21 +126,6 @@ export function deriveActiveSurfaceForWorktree(
           : (terminalTabs[0]?.id ?? null),
     activeTabType
   }
-}
-
-function withActiveWorktreeValue<T>(
-  record: Record<string, T>,
-  worktreeId: string,
-  value: T
-): Record<string, T> {
-  // Unchanged entries keep the map identity so session persistence does not rebuild 1,800-key maps.
-  if (
-    (value === null && record[worktreeId] == null) ||
-    (Object.hasOwn(record, worktreeId) && record[worktreeId] === value)
-  ) {
-    return record
-  }
-  return linkRecordWrite({ ...record, [worktreeId]: value }, record, [worktreeId])
 }
 
 export function buildActiveSurfacePatch(

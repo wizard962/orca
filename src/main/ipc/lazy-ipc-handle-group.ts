@@ -13,7 +13,8 @@ export type IpcHandleRegistrar = {
 export function registerLazyIpcHandleGroup(
   channels: readonly string[],
   load: (ipc: IpcHandleRegistrar) => Promise<void>,
-  registrar: IpcHandleRegistrar = ipcMain
+  registrar: IpcHandleRegistrar = ipcMain,
+  coldRead?: { channel: string; listener: IpcHandleListener }
 ): void {
   let loadedHandlers: Map<string, IpcHandleListener> | null = null
   let loadingPromise: Promise<Map<string, IpcHandleListener>> | null = null
@@ -48,6 +49,10 @@ export function registerLazyIpcHandleGroup(
           throw new Error(`No lazy IPC handler registered for ${channel}`)
         }
         return fn(event, ...args)
+      }
+      // Once loading starts, reads queue behind earlier mutations on the same promise.
+      if (!loadingPromise && coldRead?.channel === channel) {
+        return coldRead.listener(event, ...args)
       }
       return ensureLoaded().then((handlers) => {
         const fn = handlers.get(channel)
