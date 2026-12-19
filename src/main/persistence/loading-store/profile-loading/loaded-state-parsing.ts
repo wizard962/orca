@@ -99,16 +99,14 @@ export class LoadedStateParsingOperations {
     let chatUiLaunchTipAudience: ChatUiLaunchTipAudience | null = null
     try {
       if (fileExistedOnLoad) {
-        const readStartedAt = performance.now()
         const raw = parsedInput === undefined ? serialized : undefined
         if (raw !== undefined) {
-          logStartupMilestone('persistence-read-done', {
-            bytes: Buffer.byteLength(raw),
-            durationMs: Math.round(performance.now() - readStartedAt)
-          })
           logStartupMilestone('persistence-json-parse-start')
+          const parseStartedAt = performance.now()
           parsed = JSON.parse(raw)
-          logStartupMilestone('persistence-json-parse-done')
+          logStartupMilestone('persistence-json-parse-done', {
+            durationMs: performance.now() - parseStartedAt
+          })
         } else {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Legacy partial records enter the existing domain normalizers through this loader type.
           parsed = parsedInput as PersistedState

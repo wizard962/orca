@@ -2,15 +2,24 @@ import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loo
 import { WORKTREE_REFRESH_CONCURRENCY } from './worktree-slice-constants'
 
 // Let local listings already in the IPC queue share a render without waiting for slow scans.
-export function createStartupWorktreeBatch(repoCount: number): (() => Promise<void>) | undefined {
+export function createStartupWorktreeBatch(
+  repoCount: number,
+  timings?: { maxBatchMs: number }
+): (() => Promise<void>) | undefined {
   if (repoCount < 2) {
     return
   }
   let nextTurn: Promise<void> | undefined
   return () => {
-    nextTurn ??= yieldToEventLoop().then(() => {
-      nextTurn = undefined
-    })
+    if (!nextTurn) {
+      const started = timings ? performance.now() : 0
+      nextTurn = yieldToEventLoop().then(() => {
+        if (timings) {
+          timings.maxBatchMs = Math.max(timings.maxBatchMs, Math.round(performance.now() - started))
+        }
+        nextTurn = undefined
+      })
+    }
     return nextTurn
   }
 }

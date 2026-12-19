@@ -1,3 +1,7 @@
+import {
+  logStartupMilestone,
+  isStartupDiagnosticsEnabled
+} from '../../../startup/diagnostics/startup-diagnostics'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
@@ -83,10 +87,14 @@ export function bootstrapProfileStateAuthority(
     verifyBootstrapReadIntegrity: options.verifyBootstrapReadIntegrity
   })
   try {
+    const started = performance.now()
     const initialState =
       classification === 'both'
-        ? authority.readAcceptedState(readFileSync(options.dataFile, 'utf8'))
+        ? authority.readAcceptedState(readLegacyJson(options.dataFile))
         : authority.readInitialState()
+    logStartupMilestone('persistence-authority-read-done', {
+      durationMs: performance.now() - started
+    })
     if (initialState === undefined) {
       throw new ProfileStateAuthorityBootstrapError(
         'Profile state has both JSON and SQLite storage without a matching acceptance marker',
@@ -158,10 +166,26 @@ function createEmptyProfileStateDatabase({
   }
 }
 
+function readLegacyJson(dataFile: string): string {
+  if (!isStartupDiagnosticsEnabled()) {
+    return readFileSync(dataFile, 'utf8')
+  }
+  const started = performance.now()
+  const bytes = readFileSync(dataFile)
+  const read = performance.now()
+  const json = bytes.toString('utf8')
+  logStartupMilestone('persistence-read-done', {
+    bytes: bytes.length,
+    durationMs: read - started,
+    decodeMs: performance.now() - read
+  })
+  return json
+}
+
 function migrateJsonOnlyProfile(
   options: ProfileStateAuthorityBootstrapOptions
 ): ProfileStateAuthorityBootstrapResult {
-  const rawJson = readFileSync(options.dataFile, 'utf8')
+  const rawJson = readLegacyJson(options.dataFile)
   const { prepared, unboundPaneAliases } = prepareLegacyProfileState(options.dataFile, rawJson)
   const migrated = migrateProfileStateToSqlite({
     ...options,

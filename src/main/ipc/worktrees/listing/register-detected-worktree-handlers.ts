@@ -1,3 +1,7 @@
+import {
+  isStartupDiagnosticsEnabled,
+  logStartupMilestone
+} from '../../../startup/diagnostics/startup-diagnostics'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
 import type {
@@ -38,6 +42,7 @@ export function registerDetectedWorktreeHandlers(
     notifyWatchedWorktreeCatalogChanged(context.mainWindow, repoId)
   )
 
+  let remainingTraces = 16
   ipc.handle(
     'worktrees:listDetected',
     async (
@@ -81,6 +86,11 @@ export function registerDetectedWorktreeHandlers(
               controller.abort()
             }, DETECTED_WORKTREE_PROVIDER_TIMEOUT_MS)
           : undefined
+        const trace = remainingTraces > 0 && isStartupDiagnosticsEnabled()
+        if (trace) {
+          remainingTraces--
+        }
+        const started = trace ? performance.now() : 0
         try {
           const providerResult = listHostQualifiedDetectedWorktrees(
             store,
@@ -96,6 +106,11 @@ export function registerDetectedWorktreeHandlers(
             ? await Promise.race([providerResult, abortedResult])
             : await providerResult
         } finally {
+          if (trace) {
+            logStartupMilestone('worktree-ipc-done', {
+              durationMs: Math.round(performance.now() - started)
+            })
+          }
           if (timeout) {
             clearTimeout(timeout)
           }
