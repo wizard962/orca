@@ -15,6 +15,7 @@ describe('useLocalAgentCliUpdateCheck', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     checkAgentCliUpdates.mockClear()
     clearAgentCliUpdates.mockClear()
     useAppStore.setState({
@@ -26,6 +27,7 @@ describe('useLocalAgentCliUpdateCheck', () => {
 
   afterEach(() => {
     cleanup()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
     useAppStore.setState(initial, true)
@@ -43,7 +45,11 @@ describe('useLocalAgentCliUpdateCheck', () => {
       vi.advanceTimersByTime(1)
     })
     expect(checkAgentCliUpdates).toHaveBeenCalledTimes(1)
-    expect(checkAgentCliUpdates).toHaveBeenLastCalledWith({ kind: 'local' })
+    expect(checkAgentCliUpdates).toHaveBeenLastCalledWith(
+      { kind: 'local' },
+      undefined,
+      'background'
+    )
 
     act(() => {
       vi.advanceTimersByTime(60 * 60_000)
@@ -60,6 +66,52 @@ describe('useLocalAgentCliUpdateCheck', () => {
     act(() => {
       vi.advanceTimersByTime(2 * 60 * 60_000)
     })
+    expect(checkAgentCliUpdates).toHaveBeenCalledTimes(2)
+  })
+
+  it('coalesces missed hours, focus and resume into one visible catch-up', () => {
+    let resume = () => {}
+    vi.stubGlobal('api', {
+      ...window.api,
+      ui: {
+        onSystemResumed: (fn: () => void) => {
+          resume = fn
+          return () => {}
+        }
+      }
+    })
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    renderHook(() => useLocalAgentCliUpdateCheck())
+    vi.advanceTimersByTime(15_000)
+    visibility.mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.advanceTimersByTime(8 * 3600_000)
+    resume()
+    expect(checkAgentCliUpdates).toHaveBeenCalledTimes(1)
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+    resume()
+    vi.advanceTimersByTime(1000)
+    expect(checkAgentCliUpdates).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(3000)
+    resume()
+    vi.advanceTimersByTime(3000)
+    expect(checkAgentCliUpdates).toHaveBeenCalledTimes(2)
+  })
+
+  it('defers unfocused checks until focus returns and keeps battery cadence', async () => {
+    const battery = { charging: false }
+    vi.stubGlobal('navigator', { getBattery: async () => battery })
+    renderHook(() => useLocalAgentCliUpdateCheck())
+    await vi.advanceTimersByTimeAsync(15_000 + 3600_000)
+    expect(checkAgentCliUpdates).toHaveBeenCalledTimes(1)
+    vi.mocked(document.hasFocus).mockReturnValue(false)
+    vi.advanceTimersByTime(3600_000)
+    expect(checkAgentCliUpdates).toHaveBeenCalledTimes(1)
+    vi.mocked(document.hasFocus).mockReturnValue(true)
+    window.dispatchEvent(new Event('focus'))
+    vi.advanceTimersByTime(3000)
     expect(checkAgentCliUpdates).toHaveBeenCalledTimes(2)
   })
 

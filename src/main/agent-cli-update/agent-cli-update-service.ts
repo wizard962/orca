@@ -1,5 +1,10 @@
 // Finds and runs updates for the user's own agent CLIs on this host.
 
+import {
+  checkEnvironmentKey,
+  invalidateQueuedChecks,
+  queueAgentCheck
+} from './agent-cli-check-queue'
 import { installedVersion, forgetInstalledVersion } from './agent-cli-installed-version'
 import { homedir } from 'node:os'
 import {
@@ -56,7 +61,6 @@ export {
 // each start up to AGENT_CLI_UPDATES_AT_ONCE.
 const installers = new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE)
 
-const checks = new Map<AgentCliUpdateAgent, Promise<AgentCliCheck>>()
 type AutoUpdate = {
   cli: OwnAgentCli
   targetVersion: string
@@ -130,7 +134,11 @@ async function readAgentCliUpdate(
 export async function checkAgentCliUpdates(
   settings: AgentCliUpdateSettings,
   requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS,
-  options?: { refreshModelList?: boolean } & AgentCliUpdateCheckWaitOptions
+  options?: {
+    refreshModelList?: boolean
+    background?: boolean
+    host?: object
+  } & AgentCliUpdateCheckWaitOptions
 ): Promise<AgentCliUpdateCheckResult & { current: AgentCliUpdateAgent[] }> {
   const fence = captureAgentCliPolicy()
   const stopped = () =>
@@ -156,17 +164,35 @@ export async function checkAgentCliUpdates(
     list = refreshed.list
     if (refreshed.changed) {
       invalidateAgentCliReleaseCache()
-      checks.clear()
+      invalidateQueuedChecks()
     }
   }
   const call = { agents, updated: new Set<AgentCliUpdateAgent>() }
   answering.add(call)
   try {
-    // Wait outside `checks` so desktops and newer phones never block behind a legacy phone's wait.
+    const key = `${fence.policyGeneration}:${checkEnvironmentKey(settings, options?.refreshModelList === true)}`
+    // Wait outside the queue so desktops and newer phones never block behind a legacy phone's wait.
     const reads = await checkAgentsAfterActiveUpdates(
       agents,
       runs,
-      (agent) => sharedCheck(agent, settings, list),
+      (agent) =>
+        queueAgentCheck(
+          agent,
+          options?.host,
+          key,
+          options?.background ? agents.indexOf(agent) * 100 : 0,
+          async () => {
+            if (fence !== captureAgentCliPolicy()) {
+              return null
+            }
+            return checkThroughGate(agent, () => readAgentCliUpdate(agent, settings, list)).catch(
+              (error: unknown) => {
+                console.warn(`[agent-cli-update] ${agent} not checked:`, error)
+                return null
+              }
+            )
+          }
+        ),
       call.updated,
       stopped,
       options
@@ -184,29 +210,6 @@ export async function checkAgentCliUpdates(
   } finally {
     answering.delete(call)
   }
-}
-
-/** Clients asking at once share one read of each agent. */
-function sharedCheck(
-  agent: AgentCliUpdateAgent,
-  settings: AgentCliUpdateSettings,
-  list?: AgentCliModelRequirementList
-): Promise<AgentCliCheck> {
-  let check = checks.get(agent)
-  if (!check) {
-    check = checkThroughGate(agent, () => readAgentCliUpdate(agent, settings, list))
-      .catch((error: unknown) => {
-        console.warn(`[agent-cli-update] ${agent} not checked:`, error)
-        return null
-      })
-      .finally(() => {
-        if (checks.get(agent) === check) {
-          checks.delete(agent)
-        }
-      })
-    checks.set(agent, check)
-  }
-  return check
 }
 
 async function updateAgentCli(
@@ -303,7 +306,7 @@ export function runAgentCliUpdate(
   }).finally(() => {
     runs.delete(agent)
     // Later checks start their own read, and calls still out read this agent again.
-    checks.delete(agent)
+    invalidateQueuedChecks(agent)
     for (const call of answering) {
       if (call.agents.includes(agent)) {
         call.updated.add(agent)

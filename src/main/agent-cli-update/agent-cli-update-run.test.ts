@@ -53,6 +53,7 @@ vi.mock('./agent-cli-model-requirements', () => ({
   refreshModelRequirementsOnDemand
 }))
 
+import { installedVersion } from './agent-cli-installed-version'
 import { checkAgentCliUpdates, runAgentCliUpdate } from './agent-cli-update-service'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -92,6 +93,18 @@ beforeEach(() => {
   latestAgentCliRelease.mockResolvedValue('2.0.0')
   readSplitModelsNeedingCliUpdate.mockResolvedValue({ reachable: [], channelLagged: [] })
   refreshModelRequirementsOnDemand.mockResolvedValue({ list: { models: [] }, changed: false })
+})
+
+it('isolates version probes for a shared launcher when its environment changes', async () => {
+  const cli = cliAt('/version-environments/claude')
+  readAgentCliVersion.mockImplementation(async ({ env }) => ({ version: env.VERSION }))
+  const read = (version: string) =>
+    installedVersion('claude', {
+      ...cli,
+      version: { prefixArgs: [], env: { VERSION: version } }
+    })
+  expect(await read('1.0.0')).toBe('1.0.0')
+  expect(await read('2.0.0')).toBe('2.0.0')
 })
 
 describe('runAgentCliUpdate', () => {
@@ -211,13 +224,16 @@ describe('runAgentCliUpdate', () => {
       ['/compat/goose', '1.0.0']
     ])
     const offered = (agent: string) => expect.objectContaining({ agent, installedVersion: '1.0.0' })
-    let finish = () => {}
-    onTestFinished(() => finish())
-    runProcess.mockImplementation(async () => {
-      await new Promise<void>((resolve) => {
-        finish = resolve
-      })
-      onDisk.set('/compat/claude', '2.0.0')
+    // Runtime initialization also runs a machine-name probe on macOS.
+    const started = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    onTestFinished(() => finish.resolve())
+    runProcess.mockImplementation(async ({ program }) => {
+      if (program === '/compat/claude') {
+        started.resolve()
+        await finish.promise
+        onDisk.set('/compat/claude', '2.0.0')
+      }
       return { code: 0, stdout: '', stderr: '', timedOut: false }
     })
 
@@ -228,7 +244,7 @@ describe('runAgentCliUpdate', () => {
     })
 
     const run = runAgentCliUpdate('claude', {})
-    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledOnce())
+    await started.promise
 
     // An older phone (no finish-event capability) reconnects mid-run and checks.
     let olderPhoneSettled = false
@@ -289,7 +305,7 @@ describe('runAgentCliUpdate', () => {
     expect(relayedPhoneSettled).toBe(false)
 
     // Once the update succeeds, older and relayed phones get the post-update state with claude current.
-    finish()
+    finish.resolve()
     expect(await run).toEqual({ ok: true })
     expect(await olderPhone).toEqual({
       updates: [offered('goose')],
