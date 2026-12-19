@@ -30,7 +30,7 @@ import {
   recertify,
   releaseCatalogWitness,
   runCatalogScanFlight,
-  trailingFlightCooldownMs,
+  nextCatalogScanAt,
   verify
 } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
@@ -158,9 +158,7 @@ function startFlight(
       normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
       onCompleted: (observation) => {
         const current = isCurrent(entry, observation)
-        entry.nextFlightAt = current
-          ? 0
-          : observation.completedAt + trailingFlightCooldownMs(startedAt, observation.completedAt)
+        entry.nextFlightAt = current ? 0 : nextCatalogScanAt(entry, observation)
         entryByObservation.set(observation, entry)
         clearFlight()
         publishCatalogObservation(entry, observation, plan, isLive(entry), current)
