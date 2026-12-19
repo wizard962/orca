@@ -1,0 +1,9 @@
+{
+  "name": "vetta-media-viewer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../build.mjs media",
+    "test": "node --test viewer.test.mjs"
+  }
+}

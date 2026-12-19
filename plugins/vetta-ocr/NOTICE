@@ -1,0 +1,17 @@
+Vetta OCR
+
+PP-OCRv5 (PaddleOCR)
+Copyright (c) PaddlePaddle Authors
+https://github.com/PaddlePaddle/PaddleOCR
+Apache License, Version 2.0 — https://www.apache.org/licenses/LICENSE-2.0
+
+ONNX conversions and embedded recognition dictionary via RapidAI/RapidOCR
+https://modelscope.cn/models/RapidAI/RapidOCR
+https://github.com/RapidAI/RapidOCR (Apache-2.0)
+Weights are installed separately, unmodified. See vetta_ocr/models.json.
+
+The text-layer-first PDF workflow was informed by open-vetta's desktop OCR
+implementation. This plugin uses a separate Python implementation.
+ONNX Runtime (Microsoft, MIT), pypdfium2 (Apache-2.0 / BSD-3-Clause),
+PDFium (BSD-style and third-party notices), Pillow (HPND), and the MCP
+Python SDK (MIT) are installed separately under their respective licenses.

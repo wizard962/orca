@@ -1,0 +1,20 @@
+{
+  "name": "vetta-preview-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test --test-concurrency=2 vetta-*/viewer.test.mjs"
+  },
+  "devDependencies": {
+    "@aiden0z/pptx-renderer": "1.2.4",
+    "docx-preview": "0.3.7",
+    "esbuild": "0.25.12",
+    "fflate": "0.8.2",
+    "jsdom": "26.1.0",
+    "oxfmt": "0.41.0",
+    "pdfjs-dist": "5.4.624",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,6 @@
+vetta-*/bundle.js linguist-generated=true -diff text eol=lf
+vetta-*/index.html linguist-generated=true text eol=lf
+vetta-*/pdf.worker.js linguist-vendored=true -diff text eol=lf
+vetta-*/THIRD-PARTY.txt linguist-generated=true -diff text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf

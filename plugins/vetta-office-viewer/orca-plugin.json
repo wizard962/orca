@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 2,
+  "pluginApi": 1,
+  "execution": "sandboxed-ui",
+  "id": "vetta-office-viewer",
+  "name": "Vetta Office Viewer",
+  "version": "0.1.0",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "capabilities": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "office",
+        "title": "Vetta Office",
+        "extensions": [".docx", ".pptx", ".xlsx", ".xls", ".xlsm", ".xlsb", ".ods"],
+        "entry": "index.html",
+        "priority": "default",
+        "frame": "isolated",
+        "contentKind": "bytes"
+      },
+      {
+        "id": "pdf",
+        "title": "Vetta PDF",
+        "extensions": [".pdf"],
+        "entry": "index.html",
+        "priority": "option",
+        "frame": "isolated",
+        "contentKind": "bytes"
+      }
+    ]
+  }
+}
