@@ -1,3 +1,4 @@
+import { workbenchCommands } from '@/app-shell/workbench-mode/commands'
 import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
@@ -130,26 +131,22 @@ export function createAppCommandHandlers(
         })
       : false
 
-  return new Map<KeybindingActionId, () => boolean>([
+  const canNavigateHistory = (): boolean =>
+    !creationLayoutActive &&
+    canNavigateWorktreeHistory({ activeView, activeModal: useAppStore.getState().activeModal })
+
+  const handlers = new Map<KeybindingActionId, () => boolean>([
     [
       'worktree.history.back',
-      () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
-          return false
-        }
-        return claim('worktree.history.back', () => useAppStore.getState().goBackWorktree())
-      }
+      () =>
+        canNavigateHistory() &&
+        claim('worktree.history.back', () => useAppStore.getState().goBackWorktree())
     ],
     [
       'worktree.history.forward',
-      () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
-          return false
-        }
-        return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
-      }
+      () =>
+        canNavigateHistory() &&
+        claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
     ],
     [
       'sidebar.left.toggle',
@@ -314,4 +311,5 @@ export function createAppCommandHandlers(
     ['sidebar.checks.toggle', () => revealRightSidebarTab('sidebar.checks.toggle', 'checks')],
     ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')]
   ])
+  return workbenchCommands(handlers, input)
 }

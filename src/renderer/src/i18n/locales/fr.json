@@ -1,4 +1,14 @@
 {
+  "workbench": {
+    "sessions": "Discussions",
+    "newChat": "Nouvelle discussion",
+    "return": "Retour à Orca IDE",
+    "settings": "Paramètres",
+    "preview": "Aperçu du fichier enregistré",
+    "noFiles": "Ouvrez un fichier texte dans Orca IDE pour le voir ici.",
+    "noPreview": "Aperçu indisponible",
+    "unavailable": "Aucun agent de discussion disponible dans cet espace de travail."
+  },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
     "sshUnavailable": "Le lancement dans un terminal est indisponible sur cet hôte SSH. Ouvrez un terminal dans l’espace de travail et démarrez-y l’agent.",
@@ -29962,6 +29972,7 @@
       "eca3c9fdd7": "Sélectionner l'onglet 1–9",
       "53ae577e44": "Avancer dans le navigateur",
       "324e886c0f": "Aller à la modification précédente",
+      "workbenchToggle": "Basculer vers ou depuis Vetta",
       "196b416429": "Afficher/masquer la barre latérale",
       "82c1bf448c": "Afficher/masquer le tableau de bord des agents",
       "9cb1023d40": "Ajouter une note de revue",

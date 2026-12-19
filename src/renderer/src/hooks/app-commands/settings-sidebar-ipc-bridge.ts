@@ -1,3 +1,4 @@
+import { isVettaActive } from '@/app-shell/workbench-mode/mode'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/address-bar/focus-active-browser-address-bar'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
@@ -24,6 +25,9 @@ export function openSettingsFromShortcut(): void {
 }
 
 export function toggleLeftSidebarFromShortcut(): void {
+  if (isVettaActive()) {
+    return
+  }
   runBuiltInOrReplacement('sidebar.left.toggle', () => {
     if (!showWorkspaceListThen(useAppStore)) {
       useAppStore.getState().toggleSidebar()
@@ -34,6 +38,9 @@ export function toggleLeftSidebarFromShortcut(): void {
 export function toggleRightSidebarFromShortcut(options?: {
   preferBrowserAddressBar?: boolean
 }): void {
+  if (isVettaActive()) {
+    return
+  }
   const store = useAppStore.getState()
   if (options?.preferBrowserAddressBar && tryFocusActiveBrowserAddressBar(store)) {
     return
@@ -58,6 +65,9 @@ export function toggleWorktreePaletteFromShortcut(options?: { openOnly?: boolean
 }
 
 export function toggleFloatingTerminalFromShortcut(): void {
+  if (isVettaActive()) {
+    return
+  }
   window.dispatchEvent(new CustomEvent(TOGGLE_FLOATING_TERMINAL_EVENT))
 }
 

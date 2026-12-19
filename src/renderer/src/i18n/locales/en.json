@@ -1,4 +1,14 @@
 {
+  "workbench": {
+    "sessions": "Chats",
+    "newChat": "New chat",
+    "return": "Back to Orca IDE",
+    "settings": "Settings",
+    "preview": "Saved file preview",
+    "noFiles": "Open a text file in Orca IDE to preview it here.",
+    "noPreview": "Preview unavailable",
+    "unavailable": "No chat agent is available for this workspace."
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
@@ -29826,6 +29836,7 @@
       "eca3c9fdd7": "Select tab 1–9",
       "53ae577e44": "Go forward in browser",
       "324e886c0f": "Go to previous change",
+      "workbenchToggle": "Toggle Vetta workbench",
       "196b416429": "Toggle sidebar",
       "82c1bf448c": "Toggle agent dashboard",
       "9cb1023d40": "Add review note",

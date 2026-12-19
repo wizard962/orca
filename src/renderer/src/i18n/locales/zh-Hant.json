@@ -1,4 +1,14 @@
 {
+  "workbench": {
+    "sessions": "對話",
+    "newChat": "新增對話",
+    "return": "回到 Orca IDE",
+    "settings": "設定",
+    "preview": "已儲存的檔案預覽",
+    "noFiles": "在 Orca IDE 開啟文字檔即可在此預覽。",
+    "noPreview": "無法預覽",
+    "unavailable": "此工作區沒有可用的聊天代理程式。"
+  },
   "agentLaunch": {
     "connectSsh": "連線至此工作區的 SSH 主機，然後再試一次。",
     "sshUnavailable": "此 SSH 主機無法啟動終端工作階段。請在工作區中開啟終端，並在該處啟動代理程式。",
@@ -29501,6 +29511,7 @@
       "eca3c9fdd7": "選取分頁 1–9",
       "53ae577e44": "瀏覽器下一頁",
       "324e886c0f": "移至上一個變更",
+      "workbenchToggle": "切換 Vetta 工作台",
       "196b416429": "顯示或隱藏側邊欄",
       "82c1bf448c": "顯示或隱藏代理程式儀表板",
       "9cb1023d40": "新增審查註記",

@@ -1,3 +1,5 @@
+import { toggleWorkbenchMode } from '../workbench-mode/mode'
+import { useWorkbenchReady } from '../workbench-mode/VettaFrame'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, LogIn, MoreHorizontal } from 'lucide-react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
@@ -95,6 +97,7 @@ function useTitlebarControlFocusHandoff(controlsRef: React.RefObject<TitlebarCon
 /** Reuse left chrome across full-width and sidebar-width headers so controls/popovers stay consistent. */
 export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const t = useTranslate()
+  const ready = useWorkbenchReady()
   const toggleSidebar = appStoreActions.toggleSidebar
   const isSecondaryWindow = isSecondaryAppWindow()
   const { movingBack, moveBack } = useMoveBackAction()
@@ -249,6 +252,16 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           </Tooltip>
         )}
       </div>
+      {ready && layout.workspaceChromeActive && (
+        <button
+          type="button"
+          className="sidebar-toggle sidebar-toggle-compact w-auto! px-2 text-xs"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={toggleWorkbenchMode}
+        >
+          Vetta
+        </button>
+      )}
       {/* Show shared workspace/page history wherever its shortcut is available. */}
       {shouldShowWorktreeHistoryControls(activeView) && !isTabWindow() && (
         // Collapsed headers shrink-wrap, so ml-auto alone cannot leave a history-button gutter.

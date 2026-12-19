@@ -1,3 +1,4 @@
+import { ideOnlyAction, workbenchQuickAction } from '@/app-shell/workbench-mode/quick-action'
 import { gitGraphSupport, openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import {
   openPullRequestTab,
@@ -87,6 +88,7 @@ export async function runBrowserWorkspaceAction(
 
 // Keep context-heavy imports in Settings, where explanatory UI and failure states fit.
 export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] => [
+  workbenchQuickAction(),
   {
     id: 'open-pull-request',
     kind: 'action',
@@ -143,7 +145,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     isAvailable: getBrowserWorkspaceActionAvailability,
     run: (ctx) => runBrowserWorkspaceAction(ctx, ctx.openNewBrowserTab)
   },
-  {
+  ideOnlyAction({
     id: 'new-browser-tab-split-right',
     kind: 'action',
     title: translate(
@@ -163,7 +165,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     isAvailable: getBrowserWorkspaceActionAvailability,
     run: (ctx) =>
       runBrowserWorkspaceAction(ctx, (groupId) => ctx.openNewBrowserTab(groupId, 'right'))
-  },
+  }),
   {
     id: 'new-markdown-file',
     kind: 'action',
@@ -201,7 +203,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     isAvailable: workspaceActionAvailability,
     run: (ctx) => runWorkspaceAction(ctx, ctx.openNewTerminalTab)
   },
-  ...getNativeChatSplitQuickActions(),
+  ...getNativeChatSplitQuickActions().map(ideOnlyAction),
   getEditorReloadQuickAction(),
   {
     id: CREATE_WORKSPACE_QUICK_ACTION_ID,
