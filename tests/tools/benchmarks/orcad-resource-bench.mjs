@@ -70,7 +70,9 @@ async function run(home) {
     result.readyMs = performance.now() - start
     const roots = [{ pid: child.pid, type: 'Orcad' }]
     const daemon = ready.health.terminalDaemon
-    if (daemon?.state === 'live' && daemon.pid) {
+    result.daemonState = daemon?.state ?? 'unknown'
+    // A failed PTY self-test can leave a live daemon with existing sessions.
+    if (Number.isSafeInteger(daemon?.pid) && daemon.pid > 0 && daemon.pid !== child.pid) {
       roots.push({ pid: daemon.pid, type: 'Daemon' })
     }
     function sample() {
