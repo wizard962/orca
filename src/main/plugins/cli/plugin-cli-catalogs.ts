@@ -49,6 +49,7 @@ export async function listPluginCatalogsFromCli(
   deps: CatalogDeps
 ): Promise<PluginCliCatalogEntry[]> {
   assertPluginSystemEnabled(deps.service)
+  await deps.catalogs.marketplace.seedDefaultSources()
   return (await deps.catalogs.marketplace.listSources()).map(pluginCliCatalogEntry)
 }
 
@@ -92,6 +93,7 @@ export async function removePluginCatalogFromCli(
   selector: string
 ): Promise<{ removed: PluginCliCatalogEntry }> {
   assertPluginSystemEnabled(deps.service)
+  await deps.catalogs.marketplace.seedDefaultSources()
   const matches = (await deps.catalogs.marketplace.listSources()).filter((state) =>
     matchesCatalogSelector(state, selector)
   )
