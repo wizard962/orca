@@ -60,3 +60,17 @@ it('aborts a timed-out read and releases the slot only when the read settles', a
     vi.useRealTimers()
   }
 })
+
+it('cancels an active read on close without retaining its late result', async () => {
+  let aborted = false
+  const recorder = createRecorder(async (signal) => {
+    await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+    aborted = signal.aborted
+    return values
+  })
+  const pending = recorder.sample()
+  recorder.close()
+  await pending
+  expect(aborted).toBe(true)
+  expect(recorder.snapshot().samples).toEqual([])
+})

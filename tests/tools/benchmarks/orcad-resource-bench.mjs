@@ -13,6 +13,21 @@ const [helper, destination] = process.argv.slice(2)
 if (!destination || process.platform !== 'darwin') {
   throw new Error('Expected macOS, --census helper path and new output path')
 }
+async function waitForReady(stdout) {
+  for await (const line of createInterface({ input: stdout })) {
+    let payload
+    try {
+      payload = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (payload?.type === 'orca_server_ready') {
+      return payload
+    }
+  }
+  throw new Error('server exited before ready')
+}
+
 async function run(home) {
   const profile = join(home, 'profile')
   const enabled = process.env.ORCA_RESOURCE_RECORDER === '1'
@@ -52,19 +67,13 @@ async function run(home) {
     reads: []
   }
   try {
-    const lines = createInterface({ input: child.stdout })
-    const [line] = await Promise.race([
-      once(lines, 'line'),
+    const ready = await Promise.race([
+      waitForReady(child.stdout),
       exited.then(() => {
         throw new Error('server exited before ready')
       })
     ])
-    const ready = JSON.parse(line)
-    if (
-      ready.type !== 'orca_server_ready' ||
-      ready.health.pid !== child.pid ||
-      !ready.boundEndpoint.startsWith('ws://127.0.0.1:')
-    ) {
+    if (ready.health.pid !== child.pid || !ready.boundEndpoint.startsWith('ws://127.0.0.1:')) {
       throw new Error('Unexpected server identity')
     }
     result.readyMs = performance.now() - start

@@ -6,13 +6,19 @@ const options = { encoding: 'utf8', timeout: 5000, maxBuffer: 4194304, windowsHi
 
 // Keep the extra host queries in the explicit soak, never on a normal app tick.
 export function platformMemory(metrics, platform = process.platform) {
+  if (!metrics.length) {
+    return null
+  }
   let extra = new Map()
   let source = null
   const started = performance.now()
   try {
     if (platform === 'darwin') {
       extra = parseDarwinTop(
-        execFileSync('/usr/bin/top', ['-l', '1', '-stats', 'pid,mem,cmprs'], options)
+        execFileSync('/usr/bin/top', ['-l', '1', '-stats', 'pid,mem,cmprs'], {
+          ...options,
+          env: { ...process.env, LC_ALL: 'C', LANG: 'C' }
+        })
       )
       source = 'top'
     } else if (platform === 'win32') {
@@ -48,7 +54,12 @@ function bytes(value) {
 
 export function parseDarwinTop(output) {
   const rows = new Map()
+  let inTable = false
   for (const line of output.split('\n')) {
+    if (!inTable) {
+      inTable = /^\s*PID\s+MEM\s+CMPRS\s*$/.test(line)
+      continue
+    }
     const [pid, mem, compressed] = line.trim().split(/\s+/)
     if (/^\d+$/.test(pid) && mem && compressed) {
       rows.set(Number(pid), { footprintBytes: bytes(mem), compressedBytes: bytes(compressed) })
@@ -73,7 +84,7 @@ export function parseWindowsCounters(output) {
   const instances = new Map()
   for (const [index, field] of fields.entries()) {
     const match = /\\Process\((.*)\)\\(ID Process|Working Set - Private|Private Bytes)$/.exec(field)
-    if (!match || !values[index]) {
+    if (!match || match[1] === '_Total' || !values[index]?.trim()) {
       continue
     }
     const value = Number(values[index])

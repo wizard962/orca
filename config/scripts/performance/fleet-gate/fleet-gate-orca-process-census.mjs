@@ -46,19 +46,17 @@ export const linuxProc = {
   // Only classify a known fork entry. Never keep argv in the inventory.
   nodeType: (pid) =>
     readOrNull(() => {
-      const entry = fs
-        .readFileSync(`/proc/${String(pid)}/cmdline`, 'utf8')
-        .split('\0')
-        .slice(1)
-        .find((arg) => !arg.startsWith('-'))
-      if (entry?.endsWith('/plugin-host-entry.js')) {
-        return 'PluginWorker'
-      }
-      if (entry?.endsWith('/daemon-entry.js')) {
-        return 'Daemon'
-      }
-      if (entry?.endsWith('/backend-entry.js')) {
-        return 'Backend'
+      const args = fs.readFileSync(`/proc/${String(pid)}/cmdline`, 'utf8').split('\0')
+      for (const arg of args.slice(1)) {
+        if (arg.endsWith('/plugin-host-entry.js')) {
+          return 'PluginWorker'
+        }
+        if (arg.endsWith('/daemon-entry.js')) {
+          return 'Daemon'
+        }
+        if (arg.endsWith('/backend-entry.js')) {
+          return 'Backend'
+        }
       }
       return 'Node'
     }),
@@ -231,12 +229,13 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
       home,
       includeExternal: true
     })
-    processes = [
-      ...new Map(
-        metrics.map(({ pid, type }) => [pid, { pid, type, start: proc.stat(pid)?.start }])
-      ).values(),
-      ...found
-    ]
+    const first = new Map()
+    for (const { pid, type } of metrics) {
+      if (!first.has(pid)) {
+        first.set(pid, { pid, type, start: proc.stat(pid)?.start })
+      }
+    }
+    processes = [...first.values(), ...found]
   } catch (error) {
     if (error instanceof CensusUnsure || (error?.code && !GONE.has(error.code))) {
       return { dropped: String(error.message) }

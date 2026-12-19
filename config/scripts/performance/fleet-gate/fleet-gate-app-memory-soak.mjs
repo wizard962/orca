@@ -105,6 +105,11 @@ async function sampleAppMb(electronApp, page, census) {
       }
     } else {
       const ledger = platformMemory(state.metrics)
+      if (!ledger) {
+        dropped.push('empty process list')
+        await sleep(SAMPLE_EVERY_MS)
+        continue
+      }
       const current = await electronApp.evaluate(({ app }) =>
         app.getAppMetrics().map((m) => [m.pid, m.creationTime])
       )

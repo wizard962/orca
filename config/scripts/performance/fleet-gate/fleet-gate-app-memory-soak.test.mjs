@@ -165,7 +165,7 @@ describe('measureSample', () => {
       proc,
       census: new LinuxOrcaCensus(proc),
       ...state,
-      metrics: [...metrics, metrics[0]]
+      metrics: [...metrics, { pid: 10, type: 'Guest' }]
     })
     expect(result.sample?.totalMb).toBe(610)
     expect(result.sample?.ledger).toMatchObject({

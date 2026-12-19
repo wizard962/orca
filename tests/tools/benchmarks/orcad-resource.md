@@ -12,6 +12,9 @@ ORCA_RESOURCE_RECORDER=0 node tests/tools/benchmarks/orcad-resource-bench.mjs "$
 ORCA_RESOURCE_RECORDER=1 node tests/tools/benchmarks/orcad-resource-bench.mjs "$run/footprint" "$run/on.json"
 ```
 
+This macOS fixture only collects raw startup, status and idle samples. Terminal output, reconnects,
+percentiles, throughput and growth trends belong to separate workload runs and analysis.
+
 The external census runs in both cases. It follows the server and its reported terminal daemon,
 including descendants, and records eight snapshots around one CLI status call, three pairs of
 concurrent status calls and 30 seconds of idle time. CLI timings include client startup and pairing.

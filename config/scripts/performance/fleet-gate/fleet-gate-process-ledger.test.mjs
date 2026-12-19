@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import { processLedgers, parseRollup } from './fleet-gate-process-ledger.mjs'
-import { parseWindowsCounters, parseDarwinTop } from './fleet-gate-platform-memory.mjs'
+import { darwinCensus } from './fleet-gate-darwin-census.mjs'
+import {
+  platformMemory,
+  parseWindowsCounters,
+  parseDarwinTop
+} from './fleet-gate-platform-memory.mjs'
 
 it('keeps remote hosts and WSL separate and attributes a shared process only once per lifetime', () => {
   const main = { pid: 7, start: '100', type: 'Browser', bytes: 200 }
@@ -43,8 +48,22 @@ it('joins counters by Windows instance, preserving a measured zero and missing c
 })
 
 it('keeps compressed pages separate from footprint', () => {
-  expect(parseDarwinTop('PID MEM CMPRS\n40 3.5M+ 10K').get(40)).toEqual({
+  const table = parseDarwinTop('99 20M 20K\nPID MEM CMPRS\n40 3.5M+ 10K')
+  expect(table.has(99)).toBe(false)
+  expect(table.get(40)).toEqual({
     footprintBytes: 3670016,
     compressedBytes: 10240
   })
+})
+
+it('omits blank Windows counters and ignores aggregate instances', () => {
+  const rows =
+    parseWindowsCounters(String.raw`"(PDH-CSV 4.0)","\\H\Process(node)\ID Process","\\H\Process(node)\Private Bytes","\\H\Process(node)\Working Set - Private","\\H\Process(_Total)\ID Process","\\H\Process(_Total)\Private Bytes"
+"time","42"," ","  ","99","1000"`)
+  expect([...rows.values()]).toEqual([{ pid: 42 }])
+})
+
+it('does not interpret an empty inventory as measured zero', () => {
+  expect(platformMemory([])).toBeNull()
+  expect(darwinCensus('', [])).toBeNull()
 })

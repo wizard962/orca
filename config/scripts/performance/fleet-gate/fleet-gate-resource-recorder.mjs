@@ -5,19 +5,20 @@ export function createRecorder(read, capacity = 720, timeoutMs = 4000) {
   const slots = Array.from({ length: capacity })
   let count = 0,
     dropped = 0,
-    busy = false,
+    active = null,
     closed = false
   async function sample() {
     if (closed) {
       return
     }
-    if (busy) {
+    if (active) {
       dropped++
       return
     }
-    busy = true
     const controller = new AbortController()
+    active = controller
     const timer = setTimeout(() => controller.abort(), timeoutMs)
+    timer.unref?.()
     try {
       const { rss, heapUsed, external, cpuUs, watchers, lagMs, gitSpawns } = await read(
         controller.signal
@@ -45,13 +46,14 @@ export function createRecorder(read, capacity = 720, timeoutMs = 4000) {
       dropped++
     } finally {
       clearTimeout(timer)
-      busy = false
+      active = null
     }
   }
   return {
     sample,
     close() {
       closed = true
+      active?.abort()
       slots.fill(undefined)
       count = 0
     },

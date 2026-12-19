@@ -13,7 +13,9 @@ const hostProcessMock = vi.hoisted(() => ({
 }))
 
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
-  getAppEnvironment: () => ({}),
+  getAppEnvironment: () => ({
+    getAppMetrics: () => [{ pid: 4100, type: 'Browser', cpu: { percentCPUUsage: 1 } }]
+  }),
   hasAppEnvironment: () => false
 }))
 vi.mock('../bots/team-share/team-sharing-switch', () => ({ teamSharingOn: () => true }))
@@ -33,20 +35,6 @@ vi.mock('./host-memory', () => ({
       loadAverage1m: 1
     })
 }))
-vi.mock('./electron-app-metrics', () => ({
-  readElectronAppMetrics: () => ({
-    app: {
-      cpu: 1,
-      memory: 100 * 1024 ** 2,
-      main: { cpu: 1, memory: 100 * 1024 ** 2 },
-      renderer: { cpu: 0, memory: 0 },
-      other: { cpu: 0, memory: 0 }
-    },
-    browser: { cpu: 0, memory: 0 },
-    hasBrowserProcesses: false
-  })
-}))
-
 const registeredIds: string[] = []
 
 afterEach(() => {
@@ -154,4 +142,26 @@ it('drops a PID-less teammate terminal from its group and counts it unattributed
   const sessions = snapshot.teammates?.flatMap((group) => group.sessions) ?? []
   expect(sessions.map((session) => session.pid)).toEqual([4200])
   expect(sessions.some((session) => session.memory === 0)).toBe(false)
+})
+
+it('charges an app process inside a PTY tree only to the app', async () => {
+  hostProcessMock.index.byPid.set(4100, { pid: 4100, ppid: 4200, cpu: 1, memory: 100 })
+  hostProcessMock.index.byPid.set(4200, { pid: 4200, ppid: 1, cpu: 2, memory: 32 })
+  hostProcessMock.index.childrenOf.set(4200, [4100])
+  registerPty({
+    ptyId: 'pty-overlap',
+    worktreeId: 'wt-overlap',
+    sessionId: null,
+    paneKey: null,
+    pid: 4200
+  })
+  registeredIds.push('pty-overlap')
+  const snapshot = await collectMemorySnapshot({
+    getRepo: () => undefined,
+    getWorktreeMeta: () => undefined
+  })
+  expect(snapshot.app.memory).toBe(100)
+  expect(snapshot.worktrees[0].memory).toBe(32)
+  expect(snapshot.totalMemory).toBe(132)
+  expect(snapshot.totalCpu).toBe(3)
 })

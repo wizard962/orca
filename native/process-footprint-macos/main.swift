@@ -13,7 +13,9 @@ func usage(_ pid: pid_t) -> rusage_info_v0? {
 
 let census = CommandLine.arguments.contains("--census")
 var timebase = mach_timebase_info_data_t()
-mach_timebase_info(&timebase)
+if census {
+  guard mach_timebase_info(&timebase) == KERN_SUCCESS, timebase.denom > 0 else { exit(1) }
+}
 let capacity = Int(proc_listallpids(nil, 0)) + 64
 var pids = [pid_t](repeating: 0, count: max(capacity, 64))
 let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride)))
